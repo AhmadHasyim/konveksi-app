@@ -9,7 +9,7 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border border-slate-100 bg-card text-sm text-slate-900 shadow-[0_1px_2px_0_rgb(15_23_42/0.05)]",
+        "flex flex-col rounded-xl border-border bg-card text-sm text-foreground shadow-[0_1px_2px_0_rgb(15_23_42/0.05)]",
         className,
       )}
       {...props}
@@ -24,7 +24,7 @@ export function CardHeader({ className, ...props }: React.ComponentProps<"div">)
 export function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("text-base leading-snug font-semibold tracking-tight text-slate-900", className)}
+      className={cn("text-base leading-snug font-semibold tracking-tight text-foreground", className)}
       {...props}
     />
   );
@@ -32,7 +32,7 @@ export function CardTitle({ className, ...props }: React.ComponentProps<"div">) 
 
 export function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div className={cn("text-sm text-slate-600", className)} {...props} />
+    <div className={cn("text-sm text-muted-foreground", className)} {...props} />
   );
 }
 
@@ -47,7 +47,7 @@ export function CardContent({ className, ...props }: React.ComponentProps<"div">
 export function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("flex items-center gap-2 border-t border-slate-100 pt-4", className)}
+      className={cn("flex items-center gap-2 border-t border-border pt-4", className)}
       {...props}
     />
   );

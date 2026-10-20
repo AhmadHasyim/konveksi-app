@@ -56,6 +56,11 @@ export const DUMMY_PERMISSIONS: DummyPermission[] = [
   { code: PERMISSION_CODES.PROFIT_REPORT, name: "Laporan Profit", description: "Mengakses laporan profit.", module: "financial" },
   { code: PERMISSION_CODES.MARGIN_VIEW, name: "Lihat Margin", description: "Melihat margin penjualan.", module: "financial" },
   { code: PERMISSION_CODES.FINANCIAL_REPORT_VIEW, name: "Laporan Keuangan", description: "Mengakses laporan keuangan owner.", module: "financial" },
+  { code: PERMISSION_CODES.SELLER_SALE_VIEW, name: "Lihat Penjualan Seller", description: "Melihat penjualan seller LIVE/VIDEO.", module: "seller" },
+  { code: PERMISSION_CODES.SELLER_SALE_MANAGE, name: "Kelola Penjualan Seller", description: "Mencatat & mengoreksi penjualan seller.", module: "seller" },
+  { code: PERMISSION_CODES.SELLER_BONUS_VIEW, name: "Lihat Bonus Seller", description: "Melihat rekap & estimasi bonus seller.", module: "seller" },
+  { code: PERMISSION_CODES.SELLER_BONUS_MANAGE, name: "Kelola Periode Bonus", description: "Mengatur periode & persentase bonus seller.", module: "seller" },
+  { code: PERMISSION_CODES.SELLER_BONUS_APPROVE, name: "Sahkan Bonus Seller", description: "Memverifikasi, mengesahkan, membayar & menutup bonus.", module: "seller" },
 ];
 
 const ALL_PERMISSIONS = DUMMY_PERMISSIONS.map((p) => p.code);
@@ -99,6 +104,9 @@ export const DUMMY_ROLES: DummyRole[] = [
       PERMISSION_CODES.PAYROLL_VIEW,
       PERMISSION_CODES.REPORT_VIEW,
       PERMISSION_CODES.AUDIT_LOG_VIEW,
+      PERMISSION_CODES.SELLER_SALE_VIEW,
+      PERMISSION_CODES.SELLER_SALE_MANAGE,
+      PERMISSION_CODES.SELLER_BONUS_VIEW,
     ],
   },
   {
@@ -110,6 +118,8 @@ export const DUMMY_ROLES: DummyRole[] = [
       PERMISSION_CODES.PRODUCT_VIEW,
       PERMISSION_CODES.SALES_VIEW,
       PERMISSION_CODES.SALES_CREATE,
+      PERMISSION_CODES.SELLER_SALE_VIEW,
+      PERMISSION_CODES.SELLER_BONUS_VIEW,
     ],
   },
   {
@@ -164,6 +174,7 @@ function buildUser(
     id,
     username,
     email,
+    employeeId: null,
     passwordHash: DEV_PASSWORD_HASH,
     isActive: true,
     roles: roleCodes.map((code) => ({

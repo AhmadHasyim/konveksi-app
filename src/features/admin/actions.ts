@@ -14,12 +14,19 @@ import { ok, fail, GENERIC_ERROR_MESSAGE, type ActionResponse } from "@/types/re
 const username = z.string().trim().regex(/^[A-Za-z0-9_.-]{3,30}$/, "3-30 karakter: huruf, angka, _ . -");
 const email = z.string().trim().email("Email tidak valid").max(120).optional().or(z.literal("")).transform((v) => v || null);
 const password = z.string().min(8, "Password minimal 8 karakter").max(100);
+const employeeId = z
+  .string()
+  .trim()
+  .optional()
+  .or(z.literal(""))
+  .transform((v) => v || null);
 const roleIds = z.array(z.string().min(1)).min(1, "Pilih minimal 1 role");
 
 const createSchema = z.object({
   username,
   email,
   password,
+  employeeId,
   roleIds,
   isActive: z.boolean().default(true),
 });
@@ -30,6 +37,7 @@ const updateSchema = z.object({
   email,
   /** Kosong = tidak diganti. */
   password: z.string().max(100).optional().default(""),
+  employeeId,
   roleIds,
   isActive: z.boolean(),
 });
@@ -56,11 +64,19 @@ export async function createUser(input: z.infer<typeof createSchema>): Promise<A
       const dupEmail = await prisma.user.findUnique({ where: { email: data.email } });
       if (dupEmail) return fail("DUPLICATE", "Email sudah dipakai.");
     }
+    if (data.employeeId) {
+      const employee = await prisma.employee.findUnique({
+        where: { id: data.employeeId },
+        select: { id: true },
+      });
+      if (!employee) return fail("NOT_FOUND", "Karyawan tidak ditemukan.");
+    }
 
     const user = await prisma.user.create({
       data: {
         username: data.username,
         email: data.email,
+        employeeId: data.employeeId,
         passwordHash: await hash(data.password, 10),
         isActive: data.isActive,
         roles: { create: data.roleIds.map((roleId) => ({ roleId })) },
@@ -73,7 +89,12 @@ export async function createUser(input: z.infer<typeof createSchema>): Promise<A
       action: "CREATE",
       module: "user",
       recordId: user.id,
-      after: { username: data.username, roleIds: data.roleIds, isActive: data.isActive },
+      after: {
+        username: data.username,
+        roleIds: data.roleIds,
+        employeeId: data.employeeId,
+        isActive: data.isActive,
+      },
     });
     revalidatePath("/pengaturan/user");
     return ok({ id: user.id }, "User dibuat.");
@@ -106,6 +127,13 @@ export async function updateUser(input: z.infer<typeof updateSchema>): Promise<A
       const dupEmail = await prisma.user.findUnique({ where: { email: data.email } });
       if (dupEmail && dupEmail.id !== data.id) return fail("DUPLICATE", "Email sudah dipakai.");
     }
+    if (data.employeeId) {
+      const employee = await prisma.employee.findUnique({
+        where: { id: data.employeeId },
+        select: { id: true },
+      });
+      if (!employee) return fail("NOT_FOUND", "Karyawan tidak ditemukan.");
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -113,6 +141,7 @@ export async function updateUser(input: z.infer<typeof updateSchema>): Promise<A
         data: {
           username: data.username,
           email: data.email,
+          employeeId: data.employeeId,
           isActive: data.isActive,
           ...(data.password ? { passwordHash: await hash(data.password, 10) } : {}),
           roles: {
@@ -128,8 +157,18 @@ export async function updateUser(input: z.infer<typeof updateSchema>): Promise<A
       action: "UPDATE",
       module: "user",
       recordId: data.id,
-      before: { username: before.username, roleIds: before.roles.map((r) => r.roleId), isActive: before.isActive },
-      after: { username: data.username, roleIds: data.roleIds, isActive: data.isActive },
+      before: {
+        username: before.username,
+        roleIds: before.roles.map((r) => r.roleId),
+        employeeId: before.employeeId,
+        isActive: before.isActive,
+      },
+      after: {
+        username: data.username,
+        roleIds: data.roleIds,
+        employeeId: data.employeeId,
+        isActive: data.isActive,
+      },
     });
     revalidatePath("/pengaturan/user");
     return ok({ id: data.id }, "User diperbarui.");

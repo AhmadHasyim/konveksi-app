@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<title>ALUR PENGINPUTAN</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: #10312c; font-size: 10.5pt; line-height: 1.55; margin: 0; }
+  h1 { color: #0d9488; font-size: 22pt; margin: 0 0 4px; border-bottom: 3px solid #0d9488; padding-bottom: 8px; }
+  h1 + p strong { color: #0f766e; }
+  h2 { color: #0f766e; font-size: 14pt; margin: 22px 0 8px; border-bottom: 1px solid #e4eeec; padding-bottom: 4px; page-break-after: avoid; }
+  h3 { color: #115e59; font-size: 11.5pt; margin: 16px 0 6px; page-break-after: avoid; }
+  h4 { color: #134e4a; font-size: 10.5pt; margin: 12px 0 4px; }
+  p { margin: 6px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.5pt; page-break-inside: avoid; }
+  th { background: #0d9488; color: #fff; text-align: left; padding: 6px 8px; font-weight: 600; }
+  td { border: 1px solid #e4eeec; padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7fbfa; }
+  code { background: #e3f4ef; color: #0f766e; padding: 1px 5px; border-radius: 4px; font-size: 9.5pt; font-family: Consolas, monospace; }
+  pre { background: #0d2b26; color: #d7f5ee; padding: 12px 14px; border-radius: 8px; overflow: hidden; font-size: 9.5pt; line-height: 1.4; page-break-inside: avoid; }
+  pre code { background: none; color: inherit; padding: 0; }
+  blockquote { border-left: 4px solid #0d9488; background: #e3f4ef; margin: 10px 0; padding: 8px 12px; color: #134e4a; }
+  ol, ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  strong { color: #0f4c45; }
+  hr { border: none; border-top: 2px solid #e4eeec; margin: 18px 0; }
+  em { color: #64748b; }
+</style></head><body>
+<h1>Alur Penginputan — Mulai dari Mana?</h1>
+<p>Urutan kerja memakai aplikasi <strong>GLAMORE KEBAYA Management System</strong> dari awal sampai barang terkirim.
+Semua angka stok dihitung otomatis dari transaksi — <strong>jangan pernah mengedit stok langsung</strong>.</p>
+<hr />
+<h2>Bab 1 — Setup Sekali di Awal (Admin)</h2>
+<blockquote>
+<p>Hanya dilakukan sekali saat aplikasi mulai dipakai. Data yang sudah ada tidak perlu diinput ulang.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>No</th>
+<th>Menu</th>
+<th>Diisi</th>
+<th>Kapan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Master → Produk</strong> (tab Produk / Warna / Ukuran)</td>
+<td>daftar produk, daftar warna, daftar ukuran — lalu ukuran mana yang berlaku untuk tiap produk</td>
+<td>sekali</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Master → Bahan Baku</strong></td>
+<td>jenis kain/bahan (Oxford, Brokat, …)</td>
+<td>sekali</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Master → Supplier</strong></td>
+<td>nama supplier kain</td>
+<td>sekali — <strong>wajib sebelum catat stok masuk</strong></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Master → Karyawan</strong></td>
+<td>data penjahit, kancing, operator cutting</td>
+<td>sekali</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Data tim cutting</td>
+<td>sudah terisi sebagai data awal aplikasi (mis. FERRY/RANGGA)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Pengaturan → User / Role</strong></td>
+<td>akun operator + permission per modul</td>
+<td>sekali</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Checklist setup selesai</strong> = langkah 1–4 terisi. Setelah itu operasional harian di Bab 2.</p>
+<hr />
+<h2>Bab 2 — Operasional Harian (Urutan 6 Langkah)</h2>
+<h3>Langkah 1 — Bahan masuk gudang</h3>
+<p><strong>Menu: Produksi → Stok Masuk Bahan → tombol "Catat Stok Masuk"</strong></p>
+<p>Isi: tanggal, supplier, bahan, warna, jumlah, harga satuan → total terhitung otomatis.
+Stok bahan <strong>naik otomatis</strong>.</p>
+<blockquote>
+<p>Contoh: Kain Oxford masuk <strong>100 roll</strong> → stok 100 roll.
+Pembelian pertama sekaligus menjadi <strong>stok awal</strong>.</p>
+</blockquote>
+<h3>Langkah 2 — Bahan keluar ke cutting</h3>
+<p><strong>Menu: Produksi → Pengeluaran Bahan → tombol tambah</strong></p>
+<p>Isi: tanggal, tim, bahan, warna, roll/keluar, jumlah. Stok bahan <strong>turun otomatis</strong> dan tidak boleh minus.</p>
+<blockquote>
+<p>Contoh: Oxford keluar 20 roll → stok 100 − 20 = <strong>80 roll</strong>.</p>
+</blockquote>
+<h3>Langkah 3 — Catat hasil cutting</h3>
+<p><strong>Menu: Produksi → Hasil Produksi → tombol "Catat Cutting"</strong></p>
+<p>Isi: tanggal, tim cutting, produk, warna, roll kain dipakai, sisa/lebih, lalu <strong>qty per ukuran</strong>
+(S / M / L / XL mengikuti produk).</p>
+<blockquote>
+<p>Contoh: Oxford 10 roll → S=100, M=150, L=150, XL=100 = <strong>500 pcs</strong> potongan.
+Potongan <strong>belum</strong> menambah stok barang jadi — masih semi jadi.
+Bahan sudah tercatat keluar di Langkah 2, jadi tidak diinput dua kali.</p>
+</blockquote>
+<h3>Langkah 4a — Penjahit ambil barang (tahap Penjahit)</h3>
+<p><strong>Menu: Produksi → Hasil Produksi → tombol "Catat Pengambilan"</strong> → tahap <strong>Penjahit</strong> (default)</p>
+<p>Isi: tanggal, penjahit, produk, warna, no. surat jalan (opsional), <strong>qty per ukuran</strong>.</p>
+<blockquote>
+<p>Contoh: Budi ambil S=50, M=100, L=50 = <strong>200 pcs</strong>.
+Boleh mengambil lagi walaupun pengambilan sebelumnya belum disetor —
+sistem menjumlahkan sendiri: dashboard menampilkan <strong>"Budi masih memegang 300 pcs"</strong>.
+Barang <strong>belum</strong> menambah stok karena masih di tangan penjahit.</p>
+</blockquote>
+<h3>Langkah 4b — Kancing ambil barang (tahap Kancing)</h3>
+<p><strong>Menu: Produksi → Hasil Produksi → tombol "Catat Pengambilan"</strong> → ganti tahap ke <strong>Kancing</strong></p>
+<p>Isi sama, tapi pilih karyawan kancing. Saat disimpan: <strong>stok keluar gudang otomatis</strong>
+(mutasi <code>PRODUCTION_OUT</code>) — sama seperti barang fisik yang diambil dari gudang.
+Sistem menolak bila stok tidak cukup (pesan jelas, sebutkan kurang berapa).</p>
+<blockquote>
+<p>Ada <strong>3 aktor produksi</strong>: <strong>Cutting</strong> (Langkah 3), <strong>Penjahit</strong> (4a), <strong>Kancing</strong> (4b) —
+masing-masing dicatat terpisah, tidak dicampur.</p>
+</blockquote>
+<h3>Langkah 5 — Setor pengembalian (selisih terhitung otomatis)</h3>
+<p><strong>Menu: Produksi → Hasil Produksi → tombol "Setor" pada baris yang belum disetor</strong>
+(berlaku untuk tahap Penjahit <strong>dan</strong> Kancing)</p>
+<p>Isi: jumlah disetor + tanggal setor. Sistem otomatis:</p>
+<ul>
+<li><strong>Selisih = diberikan − disetor</strong> (mis. 200 − 195 = <strong>5</strong>)</li>
+<li><strong>Stok barang jadi naik sesuai jumlah disetor</strong>, per ukuran, lewat mutasi <code>PRODUCTION_IN</code>
+  (jejak tercatat di <strong>Stok → Mutasi Stok</strong>)</li>
+<li>Untuk tahap kancing: stok sudah keluar saat ambil (4b), jadi setor = masuk kembali —
+  selisih/reject tidak kembali ke stok.</li>
+</ul>
+<blockquote>
+<p>Setor hanya boleh <strong>satu kali</strong> per pengambilan — membatalkan kecurangan input ganda.</p>
+</blockquote>
+<h3>Langkah 6 — Order masuk → picking → kirim</h3>
+<table>
+<thead>
+<tr>
+<th>Urutan</th>
+<th>Menu</th>
+<th>Yang terjadi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td><strong>Order → Impor CSV/Excel</strong> atau input manual</td>
+<td>order masuk, status PENDING → CONFIRMED</td>
+</tr>
+<tr>
+<td>b</td>
+<td><strong>Picking</strong> per order</td>
+<td>barang disiapkan, qty <strong>actual</strong> dicatat di sini</td>
+</tr>
+<tr>
+<td>c</td>
+<td><strong>Pengiriman</strong> + nomor resi</td>
+<td>konfirmasi kirim → <strong>stok barang jadi berkurang otomatis</strong> (<code>SALE_SHIPMENT</code>)</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Batas jam 3 sore (atau jam yang disepakati): pesanan yang sudah lewat batas &amp; dibatalkan
+di Shopee/Tokopedia/TikTok → batalkan dulu di marketplace-nya, lalu update status di menu Order.</p>
+</blockquote>
+<hr />
+<h2>Bab 3 — Memantau (Tanpa Input)</h2>
+<table>
+<thead>
+<tr>
+<th>Menu</th>
+<th>Fungsi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dashboard</strong></td>
+<td>posisi barang: bahan, cutting, di tangan penjahit, barang jadi + grafik</td>
+</tr>
+<tr>
+<td><strong>Produksi</strong> (dashboard)</td>
+<td>peta <strong>Posisi Barang (Tracking)</strong> — bahan, cutting, <strong>di tangan penjahit</strong>, <strong>di tangan kancing</strong>, barang jadi — plus <em>Stok Bahan Terendah</em> &amp; grafik cutting 6 bulan</td>
+</tr>
+<tr>
+<td><strong>Produksi → Selisih Produksi</strong></td>
+<td>laporan per karyawan × tahap (penjahit/kancing): diberikan vs disetor vs selisih, filter per tahap (export CSV / cetak)</td>
+</tr>
+<tr>
+<td><strong>Laporan</strong></td>
+<td>rekap penjualan harian — export CSV / Excel / cetak PDF</td>
+</tr>
+<tr>
+<td><strong>Stok → Mutasi Stok</strong></td>
+<td>jejak semua perubahan stok (masuk/keluar)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Bab 4 — Aturan Kunci</h2>
+<ol>
+<li><strong>Semua perubahan stok lewat transaksi.</strong> Tidak ada layar "edit stok" di aplikasi ini —
+   setiap angka punya jejak di Mutasi Stok + Audit Log.</li>
+<li><strong>Satu transaksi satu waktu.</strong> Setor tidak bisa diulang; pengiriman memakai nomor resi unik.</li>
+<li><strong>Selisih itu data, bukan kesalahan.</strong> Selisih dari setoran selalu tercatat dan terlihat
+   di laporan — jangan disesuaikan agar "cocok".</li>
+<li><strong>Angka dashboard = hasil hitung transaksi</strong>, bukan angka yang diketik manual.</li>
+<li>Lupa input? Input dengan <strong>tanggal kejadian aslinya</strong> — jangan digeser ke hari ini.</li>
+</ol>
+<hr />
+<h2>Bab 5 — FAQ Singkat</h2>
+<p><strong>Kenapa stok barang jadi masih 0?</strong> Karena belum ada setoran (Langkah 5). Potongan &amp; pengambilan
+memang sengaja belum menambah stok.</p>
+<p><strong>Di mana lihat "Budi masih memegang N pcs"?</strong> Dashboard <strong>Produksi</strong> — kartu <em>Di Tangan Penjahit</em>
+dan <em>Di Tangan Kancing</em> (terpisah per tahap) + tabel <em>Masih Di Tangan Penjahit / Kancing</em>;
+rincian bertahap di <strong>Selisih Produksi</strong> (ada filter Penjahit / Kancing).</p>
+<p><strong>Kenapa stok berkurang saat kancing ambil barang?</strong> Karena barang fisik keluar gudang —
+sistem mencatatnya sebagai <code>PRODUCTION_OUT</code>; saat disetor stok masuk kembali (<code>PRODUCTION_IN</code>)
+sesuai jumlah disetor (reject/selisih tidak kembali).</p>
+<p><strong>Supplier tidak bisa dipilih di Stok Masuk?</strong> Belum ada data — isi dulu di <strong>Master → Supplier</strong>.</p>
+<p><strong>Ukuran tidak muncul saat catat cutting/jahit?</strong> Produk belum punya daftar ukuran —
+lengkapi di <strong>Master → Produk</strong> (tab Ukuran, lalu tandai ukuran per produk).</p>
+<p><strong>Salah input?</strong> Transaksi produksi tidak diedit (jejak audit) — catat transaksi koreksi
+dengan tanggal &amp; catatan keterangan. Order masih bisa diubah selama status PENDING/CONFIRMED.</p>
+</body></html>

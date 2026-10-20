@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormField, SegmentedChips, CurrencyInput } from "@/features/master/components/field";
@@ -103,6 +104,8 @@ export function OrderView({
   const [q, setQ] = useState("");
   const [tab, setTab] = useState("all");
   const [channel, setChannel] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [pending, startTransition] = useTransition();
 
   const [form, setForm] = useState<(typeof emptyForm & { id?: string }) | null>(null);
@@ -117,6 +120,7 @@ export function OrderView({
     return orders
       .filter((o) => (statuses.length ? statuses.includes(o.status) : true))
       .filter((o) => (channel === "all" ? true : o.channel === channel))
+      .filter((o) => (!from || o.date.slice(0, 10) >= from) && (!to || o.date.slice(0, 10) <= to))
       .filter(
         (o) =>
           !needle ||
@@ -125,7 +129,7 @@ export function OrderView({
           (o.customerName ?? "").toLowerCase().includes(needle),
       )
       .sort((a, b) => b.date.localeCompare(a.date) || b.orderNumber.localeCompare(a.orderNumber));
-  }, [orders, q, tab, channel]);
+  }, [orders, q, tab, channel, from, to]);
 
   function handle(result: { success: boolean; message?: string; fieldErrors?: Record<string, string[]> }) {
     if (result.success) {
@@ -370,6 +374,16 @@ export function OrderView({
               value={channel}
               onChange={(e) => setChannel(e.target.value)}
               options={[{ value: "all", label: "Semua channel" }, ...CHANNEL_OPTIONS]}
+            />
+            <DateRangeFilter
+              from={from}
+              to={to}
+              onFromChange={setFrom}
+              onToChange={setTo}
+              onClear={() => {
+                setFrom("");
+                setTo("");
+              }}
             />
           </div>
         }

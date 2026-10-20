@@ -133,7 +133,9 @@ export async function confirmShipmentCore(
 
     try {
       const shipmentId = await prisma.$transaction(async (tx) => {
-        // 1) validasi stok tersedia (gagal → throw → rollback)
+        // 1) validasi stok tersedia SEKALIGUS simpan baris stok (dulu: findFirst 2x
+        // per item → query ganda + risiko baca beda di tengah transaksi).
+        const stockByItem = new Map<string, { id: string; qty: number }>();
         for (const it of shipped) {
           const stock = await tx.stock.findFirst({
             where: {
@@ -149,6 +151,7 @@ export async function confirmShipmentCore(
               }).`,
             );
           }
+          stockByItem.set(it.orderItemId, stock);
         }
         // 2) shipment + items (shippingNumber unique → double shipment mustahil)
         const shipment = await tx.shipment.create({
@@ -159,19 +162,13 @@ export async function confirmShipmentCore(
             items: { create: shipped.map((i) => ({ orderItemId: i.orderItemId, qty: i.actualQty })) },
           },
         });
-        // 3) kurangi stok + movement per item
+        // 3) kurangi stok + movement per item (pakai hasil baca tahap 1)
         for (const it of shipped) {
-          const stock = await tx.stock.findFirst({
-            where: {
-              productId: it.orderItem.productId,
-              colorId: { equals: it.orderItem.colorId },
-              sizeId: { equals: it.orderItem.sizeId },
-            },
-          });
-          await tx.stock.update({ where: { id: stock!.id }, data: { qty: { decrement: it.actualQty } } });
+          const stock = stockByItem.get(it.orderItemId)!;
+          await tx.stock.update({ where: { id: stock.id }, data: { qty: { decrement: it.actualQty } } });
           await tx.stockMovement.create({
             data: {
-              stockId: stock!.id,
+              stockId: stock.id,
               type: "SALE_SHIPMENT",
               qty: it.actualQty,
               refType: "SHIPMENT",

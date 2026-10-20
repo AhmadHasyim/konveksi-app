@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { formatDate } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { createMaterialUsage } from "@/features/produksi/actions";
@@ -71,6 +72,8 @@ export function PengeluaranBahanView({
 }) {
   const [q, setQ] = useState("");
   const [teamFilter, setTeamFilter] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [form, setForm] = useState<typeof emptyForm | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
@@ -79,6 +82,7 @@ export function PengeluaranBahanView({
     const needle = q.trim().toLowerCase();
     return usages
       .filter((u) => !teamFilter || u.teamName === teamFilter)
+      .filter((u) => (!from || u.date.slice(0, 10) >= from) && (!to || u.date.slice(0, 10) <= to))
       .filter(
         (u) =>
           !needle ||
@@ -87,8 +91,9 @@ export function PengeluaranBahanView({
           u.colorName.toLowerCase().includes(needle) ||
           u.teamName.toLowerCase().includes(needle) ||
           (u.note ?? "").toLowerCase().includes(needle),
-      );
-  }, [usages, q, teamFilter]);
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [usages, q, teamFilter, from, to]);
 
   const stockOptions = useMemo(
     () => (form ? stocks.filter((s) => s.fabricId === form.fabricId) : []),
@@ -165,14 +170,26 @@ export function PengeluaranBahanView({
           onChange: setQ,
         }}
         filters={
-          <Select
-            value={teamFilter}
-            onChange={(e) => setTeamFilter(e.target.value)}
-            placeholder="Semua tim"
-            options={teams.map((t) => ({ value: t.name, label: t.name }))}
-            className="w-44"
-            aria-label="Filter tim"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+              placeholder="Semua tim"
+              options={teams.map((t) => ({ value: t.name, label: t.name }))}
+              className="w-44"
+              aria-label="Filter tim"
+            />
+            <DateRangeFilter
+              from={from}
+              to={to}
+              onFromChange={setFrom}
+              onToChange={setTo}
+              onClear={() => {
+                setFrom("");
+                setTo("");
+              }}
+            />
+          </div>
         }
         actions={
           <Button

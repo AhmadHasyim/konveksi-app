@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,8 @@ const TYPE_TABS = [
 export function MutasiView({ rows }: { rows: MovementRow[] }) {
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"all" | "in" | "out">("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -46,9 +49,10 @@ export function MutasiView({ rows }: { rows: MovementRow[] }) {
         if (tab === "out") return meta?.sign === "−";
         return true;
       })
+      .filter((r) => (!from || r.date.slice(0, 10) >= from) && (!to || r.date.slice(0, 10) <= to))
       .filter((r) => !needle || r.product.toLowerCase().includes(needle) || (r.note ?? "").toLowerCase().includes(needle))
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [rows, q, tab]);
+  }, [rows, q, tab, from, to]);
 
   const columns: DataTableColumn<MovementRow>[] = [
     {
@@ -118,20 +122,32 @@ export function MutasiView({ rows }: { rows: MovementRow[] }) {
       keyOf={(r) => r.id}
       searchable={{ placeholder: "Cari produk / catatan…", value: q, onChange: setQ }}
       filters={
-        <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-          {TYPE_TABS.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                tab === k ? "bg-white text-teal-700 shadow-sm" : "text-slate-500 hover:text-slate-700",
-              )}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
+            {TYPE_TABS.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTab(k)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  tab === k ? "bg-white text-teal-700 shadow-sm" : "text-slate-500 hover:text-slate-700",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <DateRangeFilter
+            from={from}
+            to={to}
+            onFromChange={setFrom}
+            onToChange={setTo}
+            onClear={() => {
+              setFrom("");
+              setTo("");
+            }}
+          />
         </div>
       }
       emptyTitle="Belum ada mutasi"

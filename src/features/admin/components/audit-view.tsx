@@ -5,6 +5,7 @@ import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 
@@ -80,27 +81,26 @@ export function AuditView({ logs, modules }: { logs: AuditRow[]; modules: string
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <select
-          value={mod}
-          onChange={(e) => setMod(e.target.value)}
-          className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-teal-500 focus:outline-none"
-        >
-          <option value="ALL">Semua modul</option>
-          {modules.map((m) => (
-            <option key={m} value={m}>{m}</option>
-          ))}
-        </select>
-        <select
-          value={act}
-          onChange={(e) => setAct(e.target.value)}
-          className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-teal-500 focus:outline-none"
-        >
-          <option value="ALL">Semua aksi</option>
-          <option value="CREATE">CREATE</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="DELETE">DELETE</option>
-          <option value="LOGIN">LOGIN</option>
-        </select>
+        <div className="w-44">
+          <Select
+            value={mod}
+            onChange={(e) => setMod(e.target.value)}
+            options={[{ value: "ALL", label: "Semua modul" }, ...modules.map((m) => ({ value: m, label: m }))]}
+          />
+        </div>
+        <div className="w-44">
+          <Select
+            value={act}
+            onChange={(e) => setAct(e.target.value)}
+            options={[
+              { value: "ALL", label: "Semua aksi" },
+              { value: "CREATE", label: "CREATE" },
+              { value: "UPDATE", label: "UPDATE" },
+              { value: "DELETE", label: "DELETE" },
+              { value: "LOGIN", label: "LOGIN" },
+            ]}
+          />
+        </div>
         <Input
           placeholder="Cari user / record..."
           value={q}

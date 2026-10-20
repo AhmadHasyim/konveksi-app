@@ -16,6 +16,8 @@ declare module "@auth/core/jwt" {
   interface JWT {
     id?: string;
     username?: string;
+    email?: string | null;
+    employeeId?: string | null;
     roles?: SessionUser["roles"];
     permissions?: SessionUser["permissions"];
   }
@@ -48,6 +50,7 @@ async function authorizeFromDb(
       name: user.username,
       email: user.email,
       username: user.username,
+      employeeId: user.employeeId,
       roles: user.roles.map((ur) => ({ code: ur.role.code, name: ur.role.name })) as SessionUser["roles"],
       permissions: [
         ...new Set(
@@ -66,6 +69,8 @@ async function authorizeFromDb(
 /**
  * Auth.js v5 (NextAuth) — Credentials provider.
  * Prioritas: tabel User (PostgreSQL/Prisma) → fallback mock store.
+ * Fallback mock HANYA aktif di non-production (development/test).
+ * Di production, akun dummy tidak bisa login meskipun password cocok.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -88,6 +93,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
         if (fromDb) return fromDb;
 
+        // Akun dummy dev (Admin123!) — tolak di production.
+        if (process.env.NODE_ENV === "production") return null;
+
         const user = findDummyUser(parsed.data.username);
         if (!user || !user.isActive) return null;
 
@@ -103,6 +111,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           name: user.username,
           email: user.email,
           username: user.username,
+          employeeId: user.employeeId,
           roles: user.roles,
           permissions: user.permissions,
         };
@@ -115,6 +124,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const u = user as unknown as SessionUser & { name?: string | null };
         token.id = u.id;
         token.username = u.username ?? (u.name as string | undefined);
+        token.email = u.email;
+        token.employeeId = u.employeeId;
         token.roles = u.roles;
         token.permissions = u.permissions;
       }
@@ -123,6 +134,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       session.user.id = (token.id as string) ?? "";
       session.user.username = (token.username as string) ?? "";
+      if (token.email) session.user.email = token.email;
+      session.user.employeeId = (token.employeeId as string | null | undefined) ?? null;
       session.user.roles = token.roles ?? [];
       session.user.permissions = token.permissions ?? [];
       return session;

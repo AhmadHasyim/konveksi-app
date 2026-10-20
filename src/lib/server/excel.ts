@@ -1,6 +1,8 @@
 import ExcelJS from "exceljs";
 import { CSV_HEADERS } from "@/features/order/csv";
 import type { LaporanDailyRow } from "@/features/analytics/laporan";
+import type { RecapRow } from "@/features/seller-bonus/queries";
+
 
 /** Builder file .xlsx (server-only) — dipakai route /api/export/* */
 
@@ -141,5 +143,66 @@ export async function templateOrderXlsx(): Promise<Buffer> {
     resi: "", kode_produk: "G01", qty: 1, harga_satuan: 58500, catatan: "tanpa resi",
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
+  return toBuffer(wb);
+}
+
+/** Rekap bonus seller per periode (LIVE + VIDEO, 0,2% default). */
+export async function sellerBonusXlsx(
+  rows: RecapRow[],
+  periodName: string,
+  totals: { totalRevenue: number; totalBonus: number },
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "KonveksiApp";
+  const ws = wb.addWorksheet("Bonus Seller");
+  ws.columns = [
+    { header: "Seller", key: "seller", width: 28 },
+    { header: "Kode", key: "code", width: 12 },
+    { header: "Qty LIVE", key: "qtyLive", width: 11 },
+    { header: "Qty VIDEO", key: "qtyVideo", width: 11 },
+    { header: "Omzet LIVE", key: "revLive", width: 16 },
+    { header: "Omzet VIDEO", key: "revVideo", width: 16 },
+    { header: "Total Omzet", key: "revenue", width: 18 },
+    { header: "Bonus %", key: "percent", width: 9 },
+    { header: "Nominal Bonus", key: "bonus", width: 16 },
+    { header: "Status", key: "status", width: 20 },
+  ];
+  styleHeader(ws.getRow(1));
+  for (const row of rows) {
+    const values: Record<string, string | number> = {
+      seller: row.sellerName,
+      code: row.sellerCode,
+      qtyLive: row.totalQtyLive,
+      qtyVideo: row.totalQtyVideo,
+      revLive: row.revenueLive,
+      revVideo: row.revenueVideo,
+      revenue: row.totalRevenue,
+      percent: row.bonusPercent,
+      bonus: row.bonusAmount,
+      status: row.status,
+    };
+    const added = ws.addRow(values);
+    for (const key of ["revLive", "revVideo", "revenue", "bonus"]) {
+      added.getCell(key).numFmt = MONEY;
+    }
+  }
+  const total = ws.addRow({
+    seller: "TOTAL",
+    revenue: totals.totalRevenue,
+    bonus: totals.totalBonus,
+  });
+  total.font = { bold: true };
+  total.getCell("revenue").numFmt = MONEY;
+  total.getCell("bonus").numFmt = MONEY;
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+  const info = wb.addWorksheet("Info");
+  info.columns = [
+    { header: "Keterangan", key: "label", width: 24 },
+    { header: "Nilai", key: "value", width: 30 },
+  ];
+  styleHeader(info.getRow(1));
+  info.addRow({ label: "Periode", value: periodName });
+  info.addRow({ label: "Rumus", value: "Bonus = (Omzet LIVE + Omzet VIDEO) x persen / 100" });
+  info.addRow({ label: "Status", value: "Snapshot disahkan tidak berubah otomatis" });
   return toBuffer(wb);
 }

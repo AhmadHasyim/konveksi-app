@@ -31,6 +31,9 @@ model User {
   pickings     Picking[]
   shipments    Shipment[]
   returns      Return[]
+  saleTransactions SaleTransaction[]
+  sellerSales  SellerSale[]
+  hppHistories HppHistory[]
 
   @@map("users")
 }
@@ -118,9 +121,17 @@ enum StockMovementType {
   PRODUCTION_IN // hasil produksi masuk gudang
   PRODUCTION_OUT // pengeluaran bahan utk produksi
   SALE_SHIPMENT // pengurangan stok saat pengiriman (actual qty)
+  SALES_OUT // pengurangan stok — transaksi penjualan barang jadi
+  SALES_REVERSAL // pembalik penjualan (batal) — stok dikembalikan
   RETURN_IN // penerimaan barang retur (layak jual)
   ADJUSTMENT_IN // koreksi bertambah
   ADJUSTMENT_OUT // koreksi berkurang
+}
+
+/// Tahap proses jahit — penjahit dan kancing dicatat terpisah (3 aktor produksi).
+enum SewingStage {
+  SEWIST // tahap penjahit
+  BUTTONING // tahap pemasangan kancing
 }
 
 enum SalesChannel {
@@ -174,6 +185,14 @@ enum PayrollStatus {
   PAID
 }
 
+/// Jenis komponen biaya HPP — bahan baku, tenaga kerja, overhead, lain-lain.
+enum HppCostType {
+  MATERIAL
+  LABOR
+  OVERHEAD
+  OTHER
+}
+
 // ---------------------------------------------------------------------------
 // ENTITAS & MASTER
 // ---------------------------------------------------------------------------
@@ -212,6 +231,10 @@ model Product {
   cuttings       Cutting[]
   sewings        Sewing[]
   orderItems     SalesOrderItem[]
+  saleItems      SaleTransactionItem[]
+  hppComponents  HppComponent[]
+  hppHistories   HppHistory[]
+  sellerSales    SellerSale[]
 
   @@map("products")
 }
@@ -233,6 +256,7 @@ model Color {
   cuttings      Cutting[]
   sewings       Sewing[]
   orderItems    SalesOrderItem[]
+  saleItems     SaleTransactionItem[]
 
   @@map("colors")
 }
@@ -252,6 +276,7 @@ model Size {
   cuttingItems CuttingItem[]
   sewingItems  SewingItem[]
   orderItems   SalesOrderItem[]
+  saleItems    SaleTransactionItem[]
 
   @@map("sizes")
 }
@@ -302,6 +327,8 @@ model Employee {
   sewings     Sewing[]
   attendances Attendance[]
   payrolls    Payroll[]
+  sellerSales SellerSale[]
+  sellerBonusRecaps SellerBonusRecap[]
 
   @@map("employees")
 }
@@ -426,6 +453,7 @@ model Cutting {
   product Product        @relation(fields: [productId], references: [id])
   color   Color          @relation(fields: [colorId], references: [id])
   items   CuttingItem[]
+  sewings Sewing[]
 
   @@index([date])
   @@index([productId, colorId])
@@ -452,7 +480,9 @@ model Sewing {
   date       DateTime
   productId  String
   colorId    String
-  sewistId   String // karyawan penjahit
+  sewistId   String // karyawan penjahit / kancing
+  stage      SewingStage @default(SEWIST) // tahap: penjahit vs kancing
+  cuttingId  String? // batch cutting asal (relasi cutting → penjahit → kancing)
   suratJalan String?
   setorDate  DateTime?
   setorQty   Int? // jumlah pcs disetor
@@ -463,10 +493,12 @@ model Sewing {
   product Product   @relation(fields: [productId], references: [id])
   color   Color     @relation(fields: [colorId], references: [id])
   sewist  Employee  @relation(fields: [sewistId], references: [id])
+  cutting Cutting?  @relation(fields: [cuttingId], references: [id])
   items   SewingItem[]
 
   @@index([date])
   @@index([sewistId, date])
+  @@index([cuttingId])
   @@map("sewings")
 }
 
@@ -541,6 +573,173 @@ model StockScan {
 // ---------------------------------------------------------------------------
 // PENJUALAN
 // ---------------------------------------------------------------------------
+
+/// Status transaksi penjualan barang jadi — COMPLETED saat stok sudah berkurang,
+/// CANCELLED saat dibatalkan lewat transaksi pembalik (riwayat tidak dihapus).
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+/// Sumber penjualan seller — dicatat terpisah untuk performa, digabung untuk bonus.
+enum SellerSaleSource {
+  LIVE
+  VIDEO
+}
+
+/// Status periode bonus 6 bulan.
+enum SellerBonusPeriodStatus {
+  ACTIVE // Berjalan
+  PENDING_VERIFICATION // Menunggu Verifikasi
+  APPROVED // Disahkan
+  CLOSED // Ditutup
+}
+
+/// Status rekap bonus per seller.
+enum SellerBonusStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  APPROVED
+  PAID
+  CLOSED
+}
+
+/// Transaksi penjualan barang jadi (input manual admin, tanpa alur order/picking).
+/// Berbeda dari SalesOrder (alur marketplace → picking → pengiriman).
+/// Disimpan = stok gudang berkurang (SALES_OUT); batal = pembalik (SALES_REVERSAL).
+model SaleTransaction {
+  id          String     @id @default(cuid())
+  number      String     @unique // TRX-YYYYMMDD-001 (otomatis per hari)
+  date        DateTime // tanggal penjualan
+  channel     SalesChannel? // opsional (Shopee/TikTok/Live/…)
+  status      SaleStatus @default(COMPLETED)
+  note        String?
+  userId      String? // admin yang menginput
+  cancelledAt DateTime?
+  createdAt   DateTime   @default(now())
+
+  user  User?                 @relation(fields: [userId], references: [id])
+  items SaleTransactionItem[]
+
+  @@index([date])
+  @@index([status])
+  @@map("sale_transactions")
+}
+
+/// Detail item transaksi penjualan — satu transaksi boleh banyak produk/ukuran.
+model SaleTransactionItem {
+  id            String         @id @default(cuid())
+  transactionId String
+  productId     String
+  colorId       String? // null = tanpa warna (aksesori)
+  sizeId        String? // null = tanpa ukuran
+  qty           Int
+
+  transaction SaleTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product     Product         @relation(fields: [productId], references: [id])
+  color       Color?          @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  size        Size?           @relation(fields: [sizeId], references: [id], onDelete: SetNull)
+
+  @@index([transactionId])
+  @@index([productId])
+  @@map("sale_transaction_items")
+}
+
+// ---------------------------------------------------------------------------
+// PENJUALAN SELLER & BONUS 6 BULAN
+// Catatan performa seller (LIVE/VIDEO). TIDAK mengurangi stok — stok hanya
+// dikurangi modul penjualan utama; modul ini adalah rekap omzet untuk bonus.
+// ---------------------------------------------------------------------------
+
+/// Periode bonus 6 bulan (semester) — dapat diubah owner selama belum disahkan.
+model SellerBonusPeriod {
+  id           String                  @id @default(cuid())
+  name         String
+  startDate    DateTime                @db.Date
+  endDate      DateTime                @db.Date
+  bonusPercent Decimal                 @default(0.2) @db.Decimal(5, 2) // 0.2 (%) → rate 0.002
+  status       SellerBonusPeriodStatus @default(ACTIVE)
+  note         String?
+  approvedAt   DateTime?
+  approvedBy   String?
+  closedAt     DateTime?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  sales  SellerSale[]
+  recaps SellerBonusRecap[]
+
+  @@unique([startDate, endDate])
+  @@index([status, startDate])
+  @@map("seller_bonus_periods")
+}
+
+/// Rekap penjualan seller per produk per sesi/periode.
+/// revenue = omzet aktual (rupiah) yang diinput; bukan hasil harga × qty.
+model SellerSale {
+  id          String           @id @default(cuid())
+  date        DateTime         @db.Date
+  sellerId    String
+  productId   String
+  source      SellerSaleSource
+  qty         Int
+  revenue     Int              @default(0) // omzet rupiah
+  note        String?
+  periodId    String
+  userId      String?
+  externalRef String?          @unique // referensi sumber (cegah input ganda impor)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  seller Employee          @relation(fields: [sellerId], references: [id])
+  product Product          @relation(fields: [productId], references: [id])
+  period SellerBonusPeriod @relation(fields: [periodId], references: [id])
+  user   User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@index([periodId, sellerId])
+  @@index([periodId, source])
+  @@index([sellerId, date])
+  @@index([productId])
+  @@map("seller_sales")
+}
+
+/// Snapshot rekap & bonus per seller per periode.
+/// Saat disahkan, snapshot disimpan agar perubahan data berikutnya tidak
+/// mengubah nilai bonus yang sudah disetujui.
+model SellerBonusRecap {
+  id                 String            @id @default(cuid())
+  periodId           String
+  sellerId           String
+  totalQtyLive       Int               @default(0)
+  totalQtyVideo      Int               @default(0)
+  totalQty           Int               @default(0)
+  revenueLive        Decimal           @default(0) @db.Decimal(18, 2)
+  revenueVideo       Decimal           @default(0) @db.Decimal(18, 2)
+  totalRevenue       Decimal           @default(0) @db.Decimal(18, 2)
+  bonusPercent       Decimal           @default(0.2) @db.Decimal(5, 2)
+  bonusAmount        Decimal           @default(0) @db.Decimal(18, 2)
+  status             SellerBonusStatus @default(DRAFT)
+  snapshotRevenue    Decimal?          @db.Decimal(18, 2)
+  snapshotPercent    Decimal?          @db.Decimal(5, 2)
+  snapshotBonus      Decimal?          @db.Decimal(18, 2)
+  approvedAt         DateTime?
+  approvedBy         String?
+  paidAt             DateTime?
+  paymentNote        String?
+  note               String?
+  recalculatedAt     DateTime          @default(now())
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  period SellerBonusPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  seller Employee          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@unique([periodId, sellerId])
+  @@index([periodId, status])
+  @@index([sellerId])
+  @@map("seller_bonus_recaps")
+}
 
 /// Reseller — sheet HITUNGAN RESELLER (JOING, PAJIM, RAJIL, RANGGA, REZA).
 model Reseller {
@@ -734,6 +933,51 @@ model CashTransaction {
 
   @@index([entityId, date])
   @@map("cash_transactions")
+}
+
+/// Komponen biaya penyusun HPP per produk — bahan baku & biaya produksi.
+/// total = qty × unitCost; disimpan agar histori tidak berubah saat master naik.
+model HppComponent {
+  id        String      @id @default(cuid())
+  productId String
+  name      String
+  type      HppCostType @default(MATERIAL)
+  unit      String      @default("pcs") // meter, pcs, jam, lot
+  qty       Decimal     @default(0) @db.Decimal(12, 2)
+  unitCost  Int         @default(0) // Rupiah per satuan
+  total     Int         @default(0) // qty × unitCost (dihitung aplikasi)
+  note      String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([type])
+  @@map("hpp_components")
+}
+
+/// Snapshot HPP per produk setiap kali komponen berubah — untuk Riwayat HPP.
+/// Menyimpan rincian biaya agar perubahan harga bahan/tenaga kerja terlacak.
+model HppHistory {
+  id            String   @id @default(cuid())
+  productId     String
+  materialCost  Int      @default(0)
+  laborCost     Int      @default(0)
+  overheadCost  Int      @default(0)
+  otherCost     Int      @default(0)
+  totalHpp      Int      @default(0)
+  basePrice     Int      @default(0) // snapshot harga jual saat itu
+  note          String?
+  userId        String?
+  createdAt     DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+  @@map("hpp_histories")
 }
 
 // =============================================================================

@@ -6,6 +6,7 @@ import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { CHANNEL_LABEL } from "@/features/order/components/status";
 
 export interface ShipmentRow {
@@ -31,10 +32,16 @@ export interface WaitingRow {
 export function PengirimanView({ rows, waiting }: { rows: ShipmentRow[]; waiting: WaitingRow[] }) {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows
+      .filter(
+        (r) =>
+          (!from || r.shippedAt.slice(0, 10) >= from) && (!to || r.shippedAt.slice(0, 10) <= to),
+      )
       .filter(
         (r) =>
           !needle ||
@@ -43,7 +50,7 @@ export function PengirimanView({ rows, waiting }: { rows: ShipmentRow[]; waiting
           (r.customerName ?? "").toLowerCase().includes(needle),
       )
       .sort((a, b) => b.shippedAt.localeCompare(a.shippedAt));
-  }, [rows, q]);
+  }, [rows, q, from, to]);
 
   const columns: DataTableColumn<ShipmentRow>[] = [
     {
@@ -133,6 +140,18 @@ export function PengirimanView({ rows, waiting }: { rows: ShipmentRow[]; waiting
         rows={filtered}
         keyOf={(r) => r.id}
         searchable={{ placeholder: "Cari resi / no. order / pelanggan…", value: q, onChange: setQ }}
+        filters={
+          <DateRangeFilter
+            from={from}
+            to={to}
+            onFromChange={setFrom}
+            onToChange={setTo}
+            onClear={() => {
+              setFrom("");
+              setTo("");
+            }}
+          />
+        }
         emptyTitle="Belum ada pengiriman"
         emptyDescription="Pengiriman muncul setelah konfirmasi kirim dari form picking."
       />

@@ -46,6 +46,11 @@ const PERMISSIONS: Array<{
   { code: "PROFIT_REPORT", name: "Laporan Profit", description: "Mengakses laporan profit.", module: "financial" },
   { code: "MARGIN_VIEW", name: "Lihat Margin", description: "Melihat margin penjualan.", module: "financial" },
   { code: "FINANCIAL_REPORT_VIEW", name: "Laporan Keuangan", description: "Mengakses laporan keuangan owner.", module: "financial" },
+  { code: "SELLER_SALE_VIEW", name: "Lihat Penjualan Seller", description: "Melihat penjualan seller LIVE/VIDEO.", module: "seller" },
+  { code: "SELLER_SALE_MANAGE", name: "Kelola Penjualan Seller", description: "Mencatat & mengoreksi penjualan seller.", module: "seller" },
+  { code: "SELLER_BONUS_VIEW", name: "Lihat Bonus Seller", description: "Melihat rekap & estimasi bonus seller.", module: "seller" },
+  { code: "SELLER_BONUS_MANAGE", name: "Kelola Periode Bonus", description: "Mengatur periode & persentase bonus seller.", module: "seller" },
+  { code: "SELLER_BONUS_APPROVE", name: "Sahkan Bonus Seller", description: "Memverifikasi, mengesahkan, membayar & menutup bonus.", module: "seller" },
 ];
 
 const ROLES: Array<{
@@ -80,13 +85,23 @@ const ROLES: Array<{
       "PAYROLL_VIEW",
       "REPORT_VIEW",
       "AUDIT_LOG_VIEW",
+      "SELLER_SALE_VIEW",
+      "SELLER_SALE_MANAGE",
+      "SELLER_BONUS_VIEW",
     ],
   },
   {
     code: "LIVE_SALES",
     name: "Live Sales",
     description: "Tim penjualan live.",
-    permissions: ["DASHBOARD_VIEW", "PRODUCT_VIEW", "SALES_VIEW", "SALES_CREATE"],
+    permissions: [
+      "DASHBOARD_VIEW",
+      "PRODUCT_VIEW",
+      "SALES_VIEW",
+      "SALES_CREATE",
+      "SELLER_SALE_VIEW",
+      "SELLER_BONUS_VIEW",
+    ],
   },
   {
     code: "PRODUKSI",

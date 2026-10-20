@@ -1,4 +1,3 @@
-```gitignore
 # ================================
 # Dependencies
 # ================================
@@ -27,20 +26,15 @@ coverage/
 .env.development.local
 .env.test.local
 .env.production.local
-.env.example
-
-# Jangan ignore .env.example
-# .env.example sebaiknya di-commit ke Git
+# .env.example SENGAJA di-commit sebagai template — jangan ignore.
 
 # ================================
 # Prisma
 # ================================
-# Prisma migrations HARUS di-commit
-# prisma/migrations/
-
-# Jika menggunakan Prisma generated client
-# biasanya berada di node_modules/.prisma
-# sehingga otomatis sudah ter-ignore
+# Prisma migrations HARUS di-commit (jangan ignore prisma/migrations/).
+# Generated client JANGAN di-commit — dibuat ulang via `prisma generate`
+# (postinstall). Output custom: src/generated/prisma.
+src/generated/
 
 # ================================
 # TypeScript
@@ -108,18 +102,9 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 
-# ================================
-# OS / Editor
-# ================================
-.DS_Store
-
-
 # AI Agent local configuration
 .agents/
 .claude/
 
 AGENTS.md
 CLAUDE.md
-
-
-```

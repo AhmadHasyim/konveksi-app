@@ -1,27 +1,36 @@
 import {
+  BadgeDollarSign,
   BarChart3,
   Boxes,
+  Calculator,
   ClipboardCheck,
   ClipboardList,
   Coins,
   Factory,
   FileText,
+  History,
+  Layers,
   LayoutDashboard,
   Package,
   PackageCheck,
   PackageMinus,
+  PackagePlus,
   Percent,
   Radio,
   Receipt,
   ReceiptText,
   RotateCcw,
+  Route,
+  Scale,
   ScrollText,
   Settings,
   ShieldCheck,
   Shirt,
+  ShoppingCart,
   Target,
   TrendingUp,
   Truck,
+  Video,
   UserSquare2,
   Users,
   Wallet,
@@ -40,6 +49,8 @@ export type MenuGroup =
   | "OPERASIONAL"
   | "PRODUK_STOK"
   | "PRODUKSI"
+  | "PENJUALAN"
+  | "SELLER"
   | "ANALYTICS"
   | "KARYAWAN"
   | "FINANCIAL"
@@ -60,6 +71,8 @@ export const MENU_GROUPS: { key: MenuGroup; label: string }[] = [
   { key: "OPERASIONAL", label: "Operasional" },
   { key: "PRODUK_STOK", label: "Produk & Stok" },
   { key: "PRODUKSI", label: "Produksi" },
+  { key: "PENJUALAN", label: "Penjualan" },
+  { key: "SELLER", label: "Seller & Bonus" },
   { key: "ANALYTICS", label: "Analytics" },
   { key: "KARYAWAN", label: "Karyawan" },
   { key: "FINANCIAL", label: "Owner / Financial" },
@@ -72,6 +85,13 @@ export const MENU_ITEMS: MenuItem[] = [
     href: "/dashboard",
     icon: LayoutDashboard,
     permission: PERMISSION_CODES.DASHBOARD_VIEW,
+    group: "OVERVIEW",
+  },
+  // Panduan alur langkah demi langkah — selalu tampil untuk semua role.
+  {
+    title: "Alur Kerja",
+    href: "/alur-kerja",
+    icon: Route,
     group: "OVERVIEW",
   },
   // ── OPERASIONAL: Order → Picking → Kirim → Retur ──
@@ -104,6 +124,13 @@ export const MENU_ITEMS: MenuItem[] = [
     group: "OPERASIONAL",
   },
   // ── PRODUK & STOK ──
+  {
+    title: "Monitoring Stok",
+    href: "/persediaan",
+    icon: Package,
+    permission: PERMISSION_CODES.INVENTORY_VIEW,
+    group: "PRODUK_STOK",
+  },
   {
     title: "Produk",
     href: "/master/produk",
@@ -160,6 +187,57 @@ export const MENU_ITEMS: MenuItem[] = [
     icon: PackageCheck,
     permission: PERMISSION_CODES.PRODUCTION_VIEW,
     group: "PRODUKSI",
+  },
+  {
+    title: "Stok Masuk Bahan",
+    href: "/produksi/stok-masuk-bahan",
+    icon: PackagePlus,
+    permission: PERMISSION_CODES.PRODUCTION_VIEW,
+    group: "PRODUKSI",
+  },
+  {
+    title: "Selisih Produksi",
+    href: "/produksi/selisih",
+    icon: Scale,
+    permission: PERMISSION_CODES.PRODUCTION_VIEW,
+    group: "PRODUKSI",
+  },
+  // ── PENJUALAN ──
+  {
+    title: "Transaksi Penjualan",
+    href: "/penjualan/transaksi",
+    icon: ShoppingCart,
+    permission: PERMISSION_CODES.SALES_VIEW,
+    group: "PENJUALAN",
+  },
+  // ── SELLER & BONUS ──
+  {
+    title: "Dashboard Seller",
+    href: "/seller/dashboard",
+    icon: BarChart3,
+    permission: PERMISSION_CODES.SELLER_BONUS_VIEW,
+    group: "SELLER",
+  },
+  {
+    title: "Penjualan Seller",
+    href: "/seller/penjualan",
+    icon: Video,
+    permission: PERMISSION_CODES.SELLER_SALE_VIEW,
+    group: "SELLER",
+  },
+  {
+    title: "Rekap Bonus Seller",
+    href: "/seller/bonus",
+    icon: BadgeDollarSign,
+    permission: PERMISSION_CODES.SELLER_BONUS_VIEW,
+    group: "SELLER",
+  },
+  {
+    title: "Periode Bonus",
+    href: "/seller/periode",
+    icon: Settings,
+    permission: PERMISSION_CODES.SELLER_BONUS_MANAGE,
+    group: "SELLER",
   },
   // ── ANALYTICS ──
   {
@@ -219,6 +297,32 @@ export const MENU_ITEMS: MenuItem[] = [
     icon: ReceiptText,
     permission: PERMISSION_CODES.HPP_VIEW,
     group: "FINANCIAL",
+    children: [
+      {
+        title: "Daftar HPP Produk",
+        href: "/owner/hpp/produk",
+        icon: ReceiptText,
+        permission: PERMISSION_CODES.HPP_VIEW,
+      },
+      {
+        title: "Komponen Biaya",
+        href: "/owner/hpp/komponen",
+        icon: Layers,
+        permission: PERMISSION_CODES.HPP_VIEW,
+      },
+      {
+        title: "Simulasi Harga Jual",
+        href: "/owner/hpp/simulasi",
+        icon: Calculator,
+        permission: PERMISSION_CODES.HPP_VIEW,
+      },
+      {
+        title: "Riwayat HPP",
+        href: "/owner/hpp/riwayat",
+        icon: History,
+        permission: PERMISSION_CODES.HPP_VIEW,
+      },
+    ],
   },
   {
     title: "Keuntungan",

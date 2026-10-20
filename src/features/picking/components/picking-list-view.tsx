@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardCheck, ClipboardList, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatCurrency } from "@/lib/utils/format";
 import { generatePicking } from "@/features/picking/actions";
@@ -28,6 +29,16 @@ export interface PickingListRow {
 export function PickingListView({ rows, canManage }: { rows: PickingListRow[]; canManage: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  const filtered = useMemo(
+    () =>
+      rows
+        .filter((r) => (!from || r.date.slice(0, 10) >= from) && (!to || r.date.slice(0, 10) <= to))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [rows, from, to],
+  );
 
   async function handleGenerate(orderId: string) {
     startTransition(async () => {
@@ -97,10 +108,22 @@ export function PickingListView({ rows, canManage }: { rows: PickingListRow[]; c
   return (
     <DataTable
       title="Antrean Picking"
-      description="Order menunggu pengambilan barang — urut tanggal terlama dulu."
+      description="Order menunggu pengambilan barang — urut tanggal terbaru."
       columns={columns}
-      rows={rows}
+      rows={filtered}
       keyOf={(r) => r.id}
+      filters={
+        <DateRangeFilter
+          from={from}
+          to={to}
+          onFromChange={setFrom}
+          onToChange={setTo}
+          onClear={() => {
+            setFrom("");
+            setTo("");
+          }}
+        />
+      }
       emptyTitle="Antrean kosong"
       emptyDescription="Tidak ada order yang menunggu picking. Order baru muncul dari menu Order & Resi."
       actions={

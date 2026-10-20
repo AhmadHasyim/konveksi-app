@@ -23,9 +23,17 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   return (
     <div className="flex min-h-svh w-full bg-background">
-      <AppSidebar permissions={user.permissions as PermissionCode[]} user={user} collapsed={collapsed} />
+      <AppSidebar
+        permissions={user.permissions as PermissionCode[]}
+        user={user}
+        collapsed={collapsed}
+      />
 
-      <Drawer open={mobileOpen} onClose={() => setMobileOpen(false)} label="Menu navigasi">
+      <Drawer
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        label="Menu navigasi"
+      >
         <SidebarNav
           permissions={user.permissions as PermissionCode[]}
           user={user}
@@ -39,11 +47,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
           onToggleCollapse={() => setCollapsed((v) => !v)}
           onOpenDrawer={() => setMobileOpen(true)}
         />
-        <main className="mx-auto w-full max-w-[1280px] flex-1 p-4 md:p-6 lg:p-8">
+        <main className="mx-auto w-full  flex-1 p-4 md:p-6 lg:p-8">
           {children}
         </main>
         <footer className="border-t border-slate-100 px-6 py-3">
-          <p className="mx-auto max-w-[1280px] text-xs text-slate-400">
+          <p className="mx-auto  text-xs text-slate-400">
             {appConfig.footerNote}
           </p>
         </footer>

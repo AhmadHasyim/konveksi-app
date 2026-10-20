@@ -5,6 +5,7 @@ import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
@@ -21,6 +22,8 @@ export interface AdminUserRow {
   id: string;
   username: string;
   email: string | null;
+  employeeId: string | null;
+  employeeName: string | null;
   isActive: boolean;
   roles: { code: string; name: string }[];
   createdAt: string;
@@ -30,27 +33,43 @@ export interface RoleOption {
   code: string;
   name: string;
 }
+export interface EmployeeOption {
+  id: string;
+  code: string;
+  name: string;
+  position: string;
+}
 
 interface FormState {
   id?: string;
   username: string;
   email: string;
   password: string;
+  employeeId: string;
   roleIds: string[];
   isActive: boolean;
 }
 
-const EMPTY: FormState = { username: "", email: "", password: "", roleIds: [], isActive: true };
+const EMPTY: FormState = {
+  username: "",
+  email: "",
+  password: "",
+  employeeId: "",
+  roleIds: [],
+  isActive: true,
+};
 
 export function UserView({
   users,
   roleOptions,
+  employeeOptions,
   canCreate,
   canUpdate,
   canDelete,
 }: {
   users: AdminUserRow[];
   roleOptions: RoleOption[];
+  employeeOptions: EmployeeOption[];
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
@@ -79,6 +98,9 @@ export function UserView({
       <div>
         <div className="font-medium text-slate-900">{u.username}</div>
         <div className="text-xs text-slate-500">{u.email ?? "—"}</div>
+        <div className="text-xs text-slate-400">
+          {u.employeeName ? `Karyawan: ${u.employeeName}` : "Belum ditautkan ke karyawan"}
+        </div>
       </div>
     ) },
     { key: "roles", header: "Role", render: (u) => (
@@ -110,6 +132,7 @@ export function UserView({
                     username: u.username,
                     email: u.email ?? "",
                     password: "",
+                    employeeId: u.employeeId ?? "",
                     roleIds: roleOptions.filter((r) => u.roles.some((ur) => ur.code === r.code)).map((r) => r.id),
                     isActive: u.isActive,
                   });
@@ -251,6 +274,24 @@ export function UserView({
                 value={form.roleIds}
                 onChange={(roleIds) => setForm({ ...form, roleIds })}
                 options={roleOptions.map((r) => ({ value: r.id, label: r.name }))}
+              />
+            </FormField>
+            <FormField
+              label="Tautkan Karyawan"
+              error={errors.employeeId?.[0]}
+              hint="Untuk akun seller: data penjualan & bonus difilter sesuai karyawan ini."
+            >
+              <Select
+                options={employeeOptions.map((employee) => ({
+                  value: employee.id,
+                  label: `${employee.name} · ${employee.code}`,
+                }))}
+                value={form.employeeId}
+                onChange={(event) =>
+                  setForm({ ...form, employeeId: event.target.value })
+                }
+                placeholder="Tidak ditautkan"
+                className="h-10"
               />
             </FormField>
             <FormField label="Status Aktif">

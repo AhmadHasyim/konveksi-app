@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { FormField } from "@/features/master/components/field";
 import { createReturn } from "@/features/retur/actions";
 import { CHANNEL_LABEL, CHANNEL_OPTIONS } from "@/features/order/components/status";
@@ -46,6 +47,8 @@ export function ReturView({
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [form, setForm] = useState<(typeof emptyForm) | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
@@ -53,9 +56,10 @@ export function ReturView({
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows
+      .filter((r) => (!from || r.date.slice(0, 10) >= from) && (!to || r.date.slice(0, 10) <= to))
       .filter((r) => !needle || r.orderNumber.toLowerCase().includes(needle))
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [rows, q]);
+  }, [rows, q, from, to]);
 
   function openCreate() {
     setFieldErrors({});
@@ -161,6 +165,18 @@ export function ReturView({
         rows={filtered}
         keyOf={(r) => r.id}
         searchable={{ placeholder: "Cari no. order…", value: q, onChange: setQ }}
+        filters={
+          <DateRangeFilter
+            from={from}
+            to={to}
+            onFromChange={setFrom}
+            onToChange={setTo}
+            onClear={() => {
+              setFrom("");
+              setTo("");
+            }}
+          />
+        }
         actions={
           canManage ? (
             <Button onClick={openCreate} disabled={eligible.length === 0}>

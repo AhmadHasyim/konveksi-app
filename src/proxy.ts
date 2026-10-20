@@ -15,17 +15,12 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth?.user;
 
   const isLoginPage = pathname === "/login";
-  const isProtected =
-    pathname === "/" ||
-    pathname === "/dashboard" ||
-    pathname.startsWith("/dashboard/") ||
-    pathname.startsWith("/master") ||
-    pathname.startsWith("/penjualan") ||
-    pathname.startsWith("/produksi") ||
-    pathname.startsWith("/persediaan") ||
-    pathname.startsWith("/hr") ||
-    pathname.startsWith("/laporan") ||
-    pathname.startsWith("/pengaturan");
+  // Deny-by-default: semua route aplikasi wajib login kecuali /login.
+  // Matcher config sudah mengecualikan api/auth & aset statis.
+  // (Dulu: whitelist prefix — /order, /picking, /pengiriman, /retur,
+  // /stok/*, /owner/* lolos dari redirect.)
+  const isPublic = isLoginPage;
+  const isProtected = !isPublic;
 
   if (!isLoggedIn && isProtected && !isLoginPage) {
     const url = req.nextUrl.clone();

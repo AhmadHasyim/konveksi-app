@@ -50,6 +50,18 @@ function totals(items: z.infer<typeof itemSchema>[]) {
   };
 }
 
+/** Ambil nomor urut berikutnya dari nomor terbesar hari itu (tahan terhadap hapus/batal). */
+async function nextOrderSeq(prefix: string): Promise<number> {
+  const last = await prisma.salesOrder.findFirst({
+    where: { orderNumber: { startsWith: prefix } },
+    orderBy: { orderNumber: "desc" },
+    select: { orderNumber: true },
+  });
+  if (!last) return 1;
+  const tail = Number(last.orderNumber.slice(prefix.length + 1));
+  return Number.isFinite(tail) && tail >= 1 ? Math.floor(tail) + 1 : 1;
+}
+
 /** Buat order baru. Status awal PENDING. Nomor: ORD-YYYYMMDD-001 (unik/hari). */
 export async function createOrderCore(
   input: CreateOrderInput,
@@ -61,39 +73,54 @@ export async function createOrderCore(
 
     const { totalQty, totalAmount } = totals(data.items);
     const day = data.date.replaceAll("-", "");
-    const seq =
-      (await prisma.salesOrder.count({ where: { orderNumber: { startsWith: `ORD-${day}` } } })) + 1;
-    const orderNumber = `ORD-${day}-${String(seq).padStart(3, "0")}`;
+    const prefix = `ORD-${day}`;
 
-    const order = await prisma.salesOrder.create({
-      data: {
-        orderNumber,
-        channel: data.channel,
-        date: new Date(`${data.date}T00:00:00`),
-        entityId: null, // pelanggan marketplace ditampung di customerName/Phone
-        resellerId: data.resellerId ?? null,
-        status: "PENDING",
-        totalQty,
-        totalAmount,
-        customerName: data.customerName || null,
-        customerPhone: data.customerPhone || null,
-        note: data.note || null,
-        items: {
-          create: data.items.map((i) => ({
-            productId: i.productId,
-            colorId: i.colorId ?? null,
-            sizeId: i.sizeId ?? null,
-            orderedQty: i.orderedQty,
-            unitPrice: i.unitPrice,
-            subtotal: i.orderedQty * i.unitPrice,
-          })),
-        },
-      },
-      select: { id: true, orderNumber: true },
-    });
+    // Retry nomor urut bila dua request bersamaan menghasilkan nomor sama
+    // (dulu: count()+1 sekali → balapan → GENERIC). Maks 5x percobaan.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const seq = await nextOrderSeq(prefix);
+      const orderNumber = `${prefix}-${String(seq).padStart(3, "0")}`;
 
-    return ok({ id: order.id, orderNumber: order.orderNumber }, "Order dibuat.");
+      try {
+        const order = await prisma.salesOrder.create({
+          data: {
+            orderNumber,
+            channel: data.channel,
+            date: new Date(`${data.date}T00:00:00`),
+            entityId: null, // pelanggan marketplace ditampung di customerName/Phone
+            resellerId: data.resellerId ?? null,
+            status: "PENDING",
+            totalQty,
+            totalAmount,
+            customerName: data.customerName || null,
+            customerPhone: data.customerPhone || null,
+            note: data.note || null,
+            items: {
+              create: data.items.map((i) => ({
+                productId: i.productId,
+                colorId: i.colorId ?? null,
+                sizeId: i.sizeId ?? null,
+                orderedQty: i.orderedQty,
+                unitPrice: i.unitPrice,
+                subtotal: i.orderedQty * i.unitPrice,
+              })),
+            },
+          },
+          select: { id: true, orderNumber: true },
+        });
+
+        return ok({ id: order.id, orderNumber: order.orderNumber }, "Order dibuat.");
+      } catch (err) {
+        // P2002 = unique constraint (orderNumber) — coba nomor berikutnya.
+        if ((err as { code?: string })?.code === "P2002") continue;
+        throw err;
+      }
+    }
+    return fail("CONFLICT", "Gagal membuat nomor order unik. Silakan coba lagi.");
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      return fail("VALIDATION", err.issues[0]?.message ?? "Input order tidak valid.");
+    }
     console.error("[order:create]", err);
     return fail("GENERIC", GENERIC_ERROR_MESSAGE);
   }

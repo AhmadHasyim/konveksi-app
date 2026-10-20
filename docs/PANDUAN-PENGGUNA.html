@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8">
-<title>Panduan Pengguna KonveksiApp</title>
+<title>PANDUAN PENGGUNA</title>
 <style>
   @page { size: A4; margin: 18mm 16mm; }
   * { box-sizing: border-box; }
@@ -95,6 +95,9 @@
 </ul>
 <hr />
 <h2>4. Alur Kerja Inti</h2>
+<blockquote>
+<p><strong>Versi langkah demi langkah yang bisa diklik</strong>: menu <strong>Alur Kerja</strong> (grup Dashboard di sidebar) — produksi, jual langsung, marketplace, sampai pantauan; tiap langkah ada tautan langsung ke menunya dan peran yang mengerjakan. Bisa dicetak jadi PDF lewat tombol <strong>Cetak / Simpan PDF</strong> — cocok dibagikan ke operator ruangan.</p>
+</blockquote>
 <p>Alur utama satu order, dari masuk sampai selesai:</p>
 <pre><code>Order Masuk (Pending)
       │  input nomor resi
@@ -184,6 +187,35 @@
 <li>Status order asal menjadi <strong>Retur</strong>.</li>
 </ol>
 <h3>5.3 Produk &amp; Stok</h3>
+<h4>Monitoring Stok (<code>/persediaan</code>)</h4>
+<p>Satu layar untuk <strong>tiga jenis stok</strong> — semua angka transaksi, tanpa input manual:</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Isi</th>
+<th>Angka dari</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Barang Jadi</td>
+<td>saldo per produk × warna × ukuran</td>
+<td>setor produksi, pengiriman, retur, penjualan</td>
+</tr>
+<tr>
+<td>Bahan Baku</td>
+<td>saldo kain/bahan × warna</td>
+<td>Stok Masuk Bahan − Pengeluaran Bahan</td>
+</tr>
+<tr>
+<td>Bahan Jadi (Semi Jadi)</td>
+<td>dihasilkan (cutting) − disetor = sisa belum jadi</td>
+<td>transaksi cutting &amp; setor</td>
+</tr>
+</tbody>
+</table>
+<p>Merah = stok 0, kuning = ≤5. Lanjut ke <strong>Mutasi Stok</strong> untuk jejak per gerakannya.</p>
 <h4>Produk (<code>/master/produk</code>)</h4>
 <p>Tiga tab: <strong>Produk</strong> (data produk + SKU + harga + HPP), <strong>Warna</strong>, <strong>Ukuran</strong> — semuanya CRUD (Tambah/Ubah/Hapus). Produk yang sudah terpakai di order tidak bisa dihapus (ditandai terpakai), agar data lama tetap aman.</p>
 <h4>Bahan Baku (<code>/master/bahan-baku</code>) &amp; Supplier (<code>/master/supplier</code>)</h4>
@@ -202,15 +234,23 @@
 <tbody>
 <tr>
 <td>PRODUCTION_IN</td>
-<td>Hasil produksi masuk gudang</td>
+<td>Hasil produksi masuk gudang (setor)</td>
 </tr>
 <tr>
 <td>PRODUCTION_OUT</td>
-<td>Bahan dikeluarkan untuk produksi</td>
+<td>Bahan dikeluarkan untuk produksi / kancing ambil</td>
 </tr>
 <tr>
 <td>SALE_SHIPMENT</td>
-<td>Stok berkurang saat pengiriman</td>
+<td>Stok berkurang saat pengiriman order</td>
+</tr>
+<tr>
+<td>SALES_OUT</td>
+<td>Stok berkurang saat transaksi penjualan</td>
+</tr>
+<tr>
+<td>SALES_REVERSAL</td>
+<td>Pembalik penjualan — stok kembali saat dibatalkan</td>
 </tr>
 <tr>
 <td>RETURN_IN</td>
@@ -224,24 +264,46 @@
 </table>
 <h3>5.4 Produksi</h3>
 <ul>
-<li><strong>Produksi (<code>/produksi</code>)</strong> — halaman muka: ringkasan bulan ini (pengeluaran bahan, batch cutting, jahit masuk, disetor) + jalan cepat ke dua menu di bawah.</li>
+<li><strong>Produksi (<code>/produksi</code>)</strong> — <strong>kartu Alur Penginputan (langkah 1–6, bisa diklik)</strong> tepat di atas: Master Data → Stok Masuk Bahan → Pengeluaran Bahan → Catat Cutting → Ambil + Setor → Pantau. Ikuti urutan itu bingung mulai dari mana. Dashboard posisi barang: KPI bulan ini (cutting, di tangan penjahit, disetor, gudang barang jadi), peta <strong>Posisi Barang (Tracking)</strong> gudang bahan → cutting → penjahit → barang jadi, tabel <em>Masih Di Tangan Penjahit</em> ("Budi masih memegang 300 pcs"), <em>Stok Bahan Terendah</em>, grafik produksi 6 bulan, dan jalan cepat ke empat menu di bawah. Semua angka dihitung dari transaksi, bukan input langsung.</li>
 <li><strong>Pengeluaran Bahan (<code>/produksi/pengeluaran-bahan</code>)</strong> — catat bahan yang dikeluarkan per batch (menyimpan stok bahan dan menjadi mutasi PRODUCTION_OUT).</li>
-<li><strong>Hasil Produksi (<code>/produksi/hasil</code>)</strong> — catat hasil cutting &amp; jahit per batch (pcs masuk, ditolak, diterima) → barang jadi bertambah otomatis (PRODUCTION_IN).</li>
+<li><strong>Hasil Produksi (<code>/produksi/hasil</code>)</strong> — pusat input alur produksi dengan <strong>3 aktor terpisah: Cutting, Penjahit, Kancing</strong>: tombol <strong>Catat Cutting</strong> (potongan per ukuran, belum menambah stok), <strong>Catat Pengambilan</strong> dengan pilihan tahap <strong>Penjahit</strong> (barang di tangan penjahit, stok naik saat disetor) atau <strong>Kancing</strong> (stok keluar gudang <code>PRODUCTION_OUT</code> saat diambil, masuk lagi saat disetor), dan tombol <strong>Setor</strong> per baris (selisih otomatis, stok naik lewat <code>PRODUCTION_IN</code>). Dashboard &amp; laporan selisih menampilkan kedua tahap terpisah.</li>
+<li><strong>Stok Masuk Bahan (<code>/produksi/stok-masuk-bahan</code>)</strong> — catat pembelian bahan dari supplier (tanggal, supplier, bahan, warna, jumlah, harga satuan, total) → stok bahan bertambah otomatis. Supplier dikelola di menu Master → Supplier; bila belum ada, tombol simpan menampilkan petunjuk untuk menambahkannya lebih dulu.</li>
+<li><strong>Selisih Produksi (<code>/produksi/selisih</code>)</strong> — laporan per penjahit: diberikan vs disetor vs selisih, diurutkan selisih terbesar, plus rincian tiap transaksi dan ringkasan total. Dapat diunduh CSV / dicetak.</li>
 </ul>
-<h3>5.5 Analytics</h3>
+<h3>5.5 Penjualan Barang Jadi (<code>/penjualan/transaksi</code>)</h3>
+<p>Transaksi penjualan <strong>langsung</strong> (bukan alur order marketplace — Order &amp; Resi tetap untuk itu):</p>
+<ul>
+<li><strong>Transaksi Baru</strong> — isi tanggal, channel (opsional: Shopee/TikTok/Live/…), lalu item:
+  produk + warna + ukuran + jumlah pcs. Satu transaksi boleh <strong>banyak item</strong> (tombol <em>Tambah Item</em>).</li>
+<li>Saat disimpan, <strong>stok gudang barang jadi otomatis berkurang</strong> per kombinasi warna/ukuran
+  dalam satu transaksi database — kalaupun stok kurang di satu item, <strong>seluruh transaksi batal</strong>
+  (tidak ada yang tersimpan setengah jadi). Pesan jelas: <code>Stok kurang untuk EKSIS · Babyblue · Small —
+  butuh 999 pcs, tersedia 100 pcs</code>.</li>
+<li>Nomor transaksi otomatis: <strong>TRX-YYYYMMDD-001</strong>, disimpan lengkap dengan tanggal, detail item,
+  jumlah, dan admin input.</li>
+<li><strong>Riwayat</strong> di halaman yang sama: filter tanggal (dari–s/d), produk, tab status
+  (Semua / Aktif / Dibatalkan), pencarian no. transaksi/produk/admin.</li>
+<li><strong>Salah input? Batalkan</strong> — stok <strong>dikembalikan lewat transaksi pembalik</strong>
+  (mutasi <code>SALES_REVERSAL</code>), riwayat <strong>tidak dihapus</strong>: baris tetap ada dengan status <em>Dibatalkan</em>.</li>
+<li>Semua perubahan stok tercatat di <strong>Stok → Mutasi Stok</strong> (tipe <code>SALES_OUT</code> / <code>SALES_REVERSAL</code>).</li>
+</ul>
+<blockquote>
+<p>Hak akses: lihat = <code>SALES_VIEW</code>, input = <code>SALES_CREATE</code>, batalkan = <code>SALES_UPDATE</code>.</p>
+</blockquote>
+<h3>5.6 Analytics</h3>
 <ul>
 <li><strong>Penjualan (<code>/penjualan</code>)</strong> — tren omzet, jumlah order, dan produk terjual per periode.</li>
 <li><strong>Produk Terlaris (<code>/laporan/produk-terlaris</code>)</strong> — peringkat produk berdasarkan qty &amp; omzet terjual.</li>
 <li><strong>Laporan (<code>/laporan</code>)</strong> — rekap harian penjualan terealisasi (status Terkirim/Selesai): jumlah order, qty, omzet per tanggal + TOTAL. Filter rentang 7 hari / 30 hari / bulan ini / semua. Tombol ekspor ada di kanan atas (lihat §7).</li>
 </ul>
-<h3>5.6 Karyawan</h3>
+<h3>5.7 Karyawan</h3>
 <ul>
 <li><strong>Karyawan (<code>/master/karyawan</code>)</strong> — data karyawan + tim.</li>
 <li><strong>Live Seller (<code>/hr/live-seller</code>)</strong> — penjualan per seller (live/online) untuk evaluasi kinerja.</li>
 <li><strong>Target &amp; Bonus (<code>/hr/target</code>)</strong> — target penjualan periodik beserta capaiannya.</li>
 <li><strong>Payroll (<code>/hr/payroll</code>)</strong> — rekap gaji + bonus karyawan (hanya role dengan akses payroll).</li>
 </ul>
-<h3>5.7 Owner / Financial</h3>
+<h3>5.8 Owner / Financial</h3>
 <blockquote>
 <p>Hanya tampil untuk user dengan permission finansial (<strong>Owner</strong>). Angka bersifat rahasia perusahaan.</p>
 </blockquote>
@@ -251,7 +313,7 @@
 <li><strong>Margin (<code>/owner/margin</code>)</strong> — margin per channel/marketplace.</li>
 <li><strong>Laporan Keuangan (<code>/owner/laporan-keuangan</code>)</strong> — KPI utama (Pendapatan, HPP, Laba Kotor, Margin %, Kas Masuk/Keluar, Saldo) + komposisi omzet per marketplace + arus kas. Bisa diekspor (lihat §7).</li>
 </ul>
-<h3>5.8 Pengaturan (Administrasi)</h3>
+<h3>5.9 Pengaturan (Administrasi)</h3>
 <ul>
 <li><strong>User (<code>/pengaturan/user</code>)</strong> — tambah/ubah/hapus user, tentukan role (bisa lebih dari satu). Password di-hash. User yang terhapus otomatis tidak bisa login.</li>
 <li><strong>Role &amp; Permission (<code>/pengaturan/role</code>)</strong> — 7 role bawaan (Owner, Administrator, Live Sales, Produksi, Penjahit, Kancing, HR). Ubah role → centang permission per modul di grid yang tersedia. Role yang sedang dipakai user tidak bisa dihapus.</li>
