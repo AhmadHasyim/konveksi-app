@@ -10,13 +10,14 @@ import { toast } from "@/components/ui/toast";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { formatDate } from "@/lib/utils/format";
+import { formatCurrency, formatDate } from "@/lib/utils/format";
 import { FormField } from "@/features/master/components/field";
+import { CurrencyInput } from "@/features/master/components/field";
 import type { SaleRow } from "@/features/penjualan/queries";
 import { cancelSaleTransaction, createSaleTransaction } from "@/features/penjualan/actions";
 
 export interface SaleOps {
-  products: { id: string; label: string; sizes: { id: string; label: string }[] }[];
+  products: { id: string; label: string; basePrice: number; sizes: { id: string; label: string }[] }[];
   colors: { id: string; label: string; hex: string | null }[];
 }
 
@@ -46,7 +47,7 @@ const CHANNEL_OPTIONS = Object.entries(CHANNEL_LABELS).map(([value, label]) => (
 type StatusFilter = "all" | "COMPLETED" | "CANCELLED";
 type SizeQty = { sizeId: string; qty: string };
 type VariantDraft = { colorId: string; sizes: SizeQty[] };
-type ItemDraft = { productId: string; variants: VariantDraft[] };
+type ItemDraft = { productId: string; unitPrice: string; variants: VariantDraft[] };
 
 const TABS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "Semua" },
@@ -55,7 +56,7 @@ const TABS: { key: StatusFilter; label: string }[] = [
 ];
 
 const today = () => new Date().toISOString().slice(0, 10);
-const emptyItem = (): ItemDraft => ({ productId: "", variants: [{ colorId: "", sizes: [] }] });
+const emptyItem = (): ItemDraft => ({ productId: "", unitPrice: "", variants: [{ colorId: "", sizes: [] }] });
 
 export function TransaksiView({
   rows,
@@ -118,9 +119,16 @@ export function TransaksiView({
   }
 
   function setProduct(idx: number, pid: string) {
+    const basePrice = ops.products.find((p) => p.id === pid)?.basePrice ?? 0;
     setItems((cur) =>
       cur.map((it, i) =>
-        i === idx ? { productId: pid, variants: [{ colorId: "", sizes: sizesForProduct(pid) }] } : it,
+        i === idx
+          ? {
+              productId: pid,
+              unitPrice: basePrice ? String(basePrice) : "",
+              variants: [{ colorId: "", sizes: sizesForProduct(pid) }],
+            }
+          : it,
       ),
     );
   }
@@ -184,13 +192,23 @@ export function TransaksiView({
     return items.reduce((s, it) => s + it.variants.reduce((vs, v) => vs + variantQty(v), 0), 0);
   }
 
+  function totalAmount() {
+    return items.reduce((s, it) => s + (Number(it.unitPrice) || 0) * it.variants.reduce((vs, v) => vs + variantQty(v), 0), 0);
+  }
+
   async function submit() {
     setFieldErrors({});
     const payloadItems = items.flatMap((it) =>
       it.variants.flatMap((v) =>
         v.sizes
           .filter((s) => Number(s.qty) > 0)
-          .map((s) => ({ productId: it.productId, colorId: v.colorId, sizeId: s.sizeId, qty: Number(s.qty) })),
+          .map((s) => ({
+            productId: it.productId,
+            colorId: v.colorId,
+            sizeId: s.sizeId,
+            qty: Number(s.qty),
+            unitPrice: Number(it.unitPrice) || 0,
+          })),
       ),
     );
     const payload = {
@@ -265,6 +283,7 @@ export function TransaksiView({
       },
     },
     { key: "qty", header: "Total pcs", render: (r) => <span className="font-semibold">{r.totalQty}</span>, className: "text-right" },
+    { key: "amount", header: "Nilai", render: (r) => <span className="tabular-nums">{formatCurrency(r.totalAmount)}</span>, className: "text-right" },
     { key: "user", header: "Admin", render: (r) => r.userName ?? <span className="text-slate-400">—</span> },
     {
       key: "status",
@@ -388,7 +407,8 @@ export function TransaksiView({
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             <span className="text-xs text-slate-500">
-              Total {totalQty()} pcs · {items.filter((it) => it.productId).length} produk
+              Total {totalQty()} pcs · {items.filter((it) => it.productId).length} produk ·{" "}
+              <b className="text-slate-800">{formatCurrency(totalAmount())}</b>
             </span>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setOpen(false)}>
@@ -443,6 +463,16 @@ export function TransaksiView({
                             onChange={(e) => setProduct(idx, e.target.value)}
                             placeholder="— pilih produk —"
                             options={productOptions}
+                          />
+                        </FormField>
+                      </div>
+                      <div className="w-40 shrink-0">
+                        <FormField label="Harga satuan" hint="Snapshot harga jual">
+                          <CurrencyInput
+                            value={Number(it.unitPrice) || 0}
+                            onChange={(v) =>
+                              setItems((cur) => cur.map((x, i) => (i === idx ? { ...x, unitPrice: String(v) } : x)))
+                            }
                           />
                         </FormField>
                       </div>

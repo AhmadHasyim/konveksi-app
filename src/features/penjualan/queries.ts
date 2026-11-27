@@ -12,6 +12,10 @@ export interface SaleItemRow {
   colorName: string | null;
   sizeLabel: string | null;
   qty: number;
+  unitPrice: number;
+  subtotal: number;
+  hppPerUnit: number | null;
+  returnedQty: number;
 }
 
 export interface SaleRow {
@@ -25,6 +29,7 @@ export interface SaleRow {
   cancelledAt: string | null;
   createdAt: string;
   totalQty: number;
+  totalAmount: number;
   items: SaleItemRow[];
 }
 
@@ -48,6 +53,7 @@ export async function getSaleTransactions(): Promise<SaleListResult> {
           product: { select: { name: true, code: true } },
           color: { select: { name: true } },
           size: { select: { label: true } },
+          returnItems: { select: { qty: true } },
         },
       },
     },
@@ -64,6 +70,7 @@ export async function getSaleTransactions(): Promise<SaleListResult> {
     cancelledAt: s.cancelledAt?.toISOString() ?? null,
     createdAt: s.createdAt.toISOString(),
     totalQty: s.items.reduce((sum, i) => sum + i.qty, 0),
+    totalAmount: s.items.reduce((sum, i) => sum + i.subtotal, 0),
     items: s.items.map((i) => ({
       productId: i.productId,
       productName: i.product.name,
@@ -71,6 +78,10 @@ export async function getSaleTransactions(): Promise<SaleListResult> {
       colorName: i.color?.name ?? null,
       sizeLabel: i.size?.label ?? null,
       qty: i.qty,
+      unitPrice: i.unitPrice,
+      subtotal: i.subtotal,
+      hppPerUnit: i.hppPerUnit,
+      returnedQty: i.returnItems.reduce((sum, r) => sum + r.qty, 0),
     })),
   }));
 
@@ -93,6 +104,7 @@ export async function getSaleProductOptions() {
         id: true,
         name: true,
         code: true,
+        basePrice: true,
         sizes: { select: { sizeId: true, size: { select: { id: true, code: true, label: true, sortOrder: true } } } },
       },
     }),
@@ -103,6 +115,7 @@ export async function getSaleProductOptions() {
     products: products.map((p) => ({
       id: p.id,
       label: `${p.name} (${p.code})`,
+      basePrice: p.basePrice,
       sizes: p.sizes
         .sort((a, b) => a.size.sortOrder - b.size.sortOrder || a.size.label.localeCompare(b.size.label))
         .map((s) => ({ id: s.sizeId, label: s.size.label })),

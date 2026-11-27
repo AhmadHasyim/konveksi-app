@@ -5,9 +5,10 @@ import Link from "next/link";
 import { Boxes, Package, Scissors } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { MonitoringStok } from "@/features/persediaan/queries";
+import type { MonitoringStok, StockFlow } from "@/features/persediaan/queries";
 
 type Tab = "barang" | "bahan" | "jadi";
 
@@ -17,9 +18,30 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   { key: "jadi", label: "Bahan Jadi (Semi Jadi)", hint: "Potongan cutting yang belum tuntas menjadi barang jadi — masih di penjahit/kancing, reject, atau selisih." },
 ];
 
+/** Stat pergerakan pada rentang tanggal: masuk, keluar, dan saldo akhir s/d `to`. */
+function flowStats(flows: StockFlow[], current: number, from: string, to: string) {
+  let masuk = 0;
+  let keluar = 0;
+  let afterTo = 0;
+  for (const f of flows) {
+    if (from && f.date < from) continue;
+    if (to && f.date > to) {
+      afterTo += f.dir === "in" ? f.qty : -f.qty;
+      continue;
+    }
+    if (f.dir === "in") masuk += f.qty;
+    else keluar += f.qty;
+  }
+  const saldoAkhir = to ? current - afterTo : current;
+  return { masuk, keluar, saldoAkhir };
+}
+
 export function MonitoringView({ data }: { data: MonitoringStok }) {
   const [tab, setTab] = useState<Tab>("barang");
   const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const ranged = Boolean(from || to);
 
   const hint = TABS.find((t) => t.key === tab)?.hint ?? "";
 
@@ -85,6 +107,95 @@ export function MonitoringView({ data }: { data: MonitoringStok }) {
     },
   ];
 
+  // Kolom pergerakan pada rentang tanggal terpilih.
+  const dateFilter = (
+    <DateRangeFilter
+      from={from}
+      to={to}
+      onFromChange={setFrom}
+      onToChange={setTo}
+      onClear={() => {
+        setFrom("");
+        setTo("");
+      }}
+    />
+  );
+
+  const barangRangeCols: DataTableColumn<(typeof data.barangJadi)[number]>[] = ranged
+    ? [
+        {
+          key: "masuk",
+          header: "Masuk (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => {
+            const s = flowStats(r.flows, r.qty, from, to);
+            return <span className="text-emerald-700">+{s.masuk}</span>;
+          },
+        },
+        {
+          key: "keluar",
+          header: "Keluar (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => {
+            const s = flowStats(r.flows, r.qty, from, to);
+            return <span className="text-red-600">−{s.keluar}</span>;
+          },
+        },
+        {
+          key: "saldo",
+          header: to ? `Saldo s/d ${to}` : "Saldo",
+          className: "text-right font-semibold tabular-nums",
+          render: (r) => flowStats(r.flows, r.qty, from, to).saldoAkhir,
+        },
+      ]
+    : [];
+
+  const bahanRangeCols: DataTableColumn<(typeof data.bahanBaku)[number]>[] = ranged
+    ? [
+        {
+          key: "masuk",
+          header: "Masuk (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => {
+            const s = flowStats(r.flows, r.qty, from, to);
+            return <span className="text-emerald-700">+{s.masuk}</span>;
+          },
+        },
+        {
+          key: "keluar",
+          header: "Keluar (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => {
+            const s = flowStats(r.flows, r.qty, from, to);
+            return <span className="text-red-600">−{s.keluar}</span>;
+          },
+        },
+        {
+          key: "saldo",
+          header: to ? `Saldo s/d ${to}` : "Saldo",
+          className: "text-right font-semibold tabular-nums",
+          render: (r) => flowStats(r.flows, r.qty, from, to).saldoAkhir,
+        },
+      ]
+    : [];
+
+  const jadiRangeCols: DataTableColumn<(typeof data.bahanJadi)[number]>[] = ranged
+    ? [
+        {
+          key: "masuk",
+          header: "Cutting (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => flowStats(r.flows, r.sisa, from, to).masuk,
+        },
+        {
+          key: "keluar",
+          header: "Disetor (periode)",
+          className: "text-right tabular-nums",
+          render: (r) => flowStats(r.flows, r.sisa, from, to).keluar,
+        },
+      ]
+    : [];
+
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -117,10 +228,11 @@ export function MonitoringView({ data }: { data: MonitoringStok }) {
           {tab === "barang" && (
             <DataTable
               title="Stok Barang Jadi"
-              columns={barangCols}
+              columns={[...barangCols, ...barangRangeCols]}
               rows={filteredBarang}
               keyOf={(r) => r.key}
               searchable={{ placeholder: "Cari produk / warna / ukuran…", value: q, onChange: setQ }}
+              filters={dateFilter}
               emptyTitle="Belum ada stok barang jadi"
               emptyDescription="Stok naik otomatis saat setoran produksi (Hasil Produksi → Setor)."
             />
@@ -128,10 +240,11 @@ export function MonitoringView({ data }: { data: MonitoringStok }) {
           {tab === "bahan" && (
             <DataTable
               title="Stok Bahan Baku"
-              columns={bahanCols}
+              columns={[...bahanCols, ...bahanRangeCols]}
               rows={filteredBahan}
               keyOf={(r) => r.key}
               searchable={{ placeholder: "Cari bahan / warna…", value: q, onChange: setQ }}
+              filters={dateFilter}
               emptyTitle="Belum ada stok bahan baku"
               emptyDescription="Catat pembelian lewat Produksi → Stok Masuk Bahan."
             />
@@ -139,10 +252,11 @@ export function MonitoringView({ data }: { data: MonitoringStok }) {
           {tab === "jadi" && (
             <DataTable
               title="Bahan Jadi (Semi Jadi)"
-              columns={jadiCols}
+              columns={[...jadiCols, ...jadiRangeCols]}
               rows={filteredJadi}
               keyOf={(r) => r.key}
               searchable={{ placeholder: "Cari produk / warna…", value: q, onChange: setQ }}
+              filters={dateFilter}
               emptyTitle="Belum ada hasil cutting"
               emptyDescription="Sisa = dihasilkan − disetor. Catat cutting di Produksi → Hasil Produksi."
             />

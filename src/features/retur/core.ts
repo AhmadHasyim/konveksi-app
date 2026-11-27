@@ -12,6 +12,13 @@ export interface ReturnInput {
   items: { orderItemId: string; qty: number; restock: boolean }[];
 }
 
+export interface SaleReturnInput {
+  saleTransactionId: string;
+  date: string; // YYYY-MM-DD
+  note?: string;
+  items: { saleTransactionItemId: string; qty: number; restock: boolean }[];
+}
+
 export async function createReturnCore(
   data: ReturnInput,
   userId: string,
@@ -90,6 +97,95 @@ export async function createReturnCore(
     return ok({ id: retur.id }, "Retur diterima.");
   } catch (err) {
     console.error("[retur:create]", err);
+    return fail("GENERIC", GENERIC_ERROR_MESSAGE);
+  }
+}
+
+/**
+ * Retur dari transaksi penjualan barang jadi (SaleTransaction) — berbeda dari
+ * retur order marketplace: transaksi TIDAK dihapus/dibatalkan, hanya stok yang
+ * naik bila item layak jual (RETURN_IN).
+ */
+export async function createSaleReturnCore(
+  data: SaleReturnInput,
+  userId: string,
+): Promise<ActionResponse<{ id: string }>> {
+  try {
+    if (data.items.length === 0) return fail("EMPTY", "Minimal 1 item retur.");
+    for (const i of data.items) {
+      if (i.qty < 1) return fail("INVALID_QTY", "Qty retur minimal 1.");
+    }
+
+    const trx = await prisma.saleTransaction.findUnique({
+      where: { id: data.saleTransactionId },
+      include: {
+        items: {
+          include: {
+            returnItems: { select: { qty: true } },
+            product: { select: { code: true, name: true } },
+          },
+        },
+      },
+    });
+    if (!trx) return fail("NOT_FOUND", "Transaksi penjualan tidak ditemukan.");
+    if (trx.status !== "COMPLETED") return fail("INVALID_STATE", "Transaksi sudah dibatalkan — tidak bisa diretur.");
+
+    const byId = new Map(trx.items.map((i) => [i.id, i]));
+    for (const item of data.items) {
+      const src = byId.get(item.saleTransactionItemId);
+      if (!src) return fail("INVALID_ITEM", "Item bukan bagian transaksi ini.");
+      const already = src.returnItems.reduce((s, r) => s + r.qty, 0);
+      const available = src.qty - already;
+      if (available <= 0) return fail("OVER_RETURN", `Item ${src.product.name} sudah pernah diretur penuh.`);
+      if (item.qty > available) return fail("OVER_RETURN", `Retur melebihi sisa terjual (maks ${available}).`);
+    }
+
+    const retur = await prisma.$transaction(async (tx) => {
+      const created = await tx.return.create({
+        data: {
+          saleTransactionId: data.saleTransactionId,
+          date: new Date(`${data.date}T00:00:00`),
+          userId,
+          note: data.note || null,
+          items: {
+            create: data.items.map((i) => ({
+              saleTransactionItemId: i.saleTransactionItemId,
+              qty: i.qty,
+              restock: i.restock,
+            })),
+          },
+        },
+      });
+
+      for (const item of data.items.filter((i) => i.restock)) {
+        const src = byId.get(item.saleTransactionItemId)!;
+        const stock = await tx.stock.findFirst({
+          where: { productId: src.productId, colorId: { equals: src.colorId }, sizeId: { equals: src.sizeId } },
+        });
+        const target =
+          stock ??
+          (await tx.stock.create({
+            data: { productId: src.productId, colorId: src.colorId, sizeId: src.sizeId, qty: 0 },
+          }));
+        await tx.stock.update({ where: { id: target.id }, data: { qty: { increment: item.qty } } });
+        await tx.stockMovement.create({
+          data: {
+            stockId: target.id,
+            type: "RETURN_IN",
+            qty: item.qty,
+            refType: "RETURN",
+            refId: created.id,
+            userId,
+            note: `Retur penjualan ${trx.number}${stock ? "" : " (baris stok baru)"}`,
+          },
+        });
+      }
+      return created;
+    });
+
+    return ok({ id: retur.id }, "Retur penjualan diterima.");
+  } catch (err) {
+    console.error("[retur:createSaleReturn]", err);
     return fail("GENERIC", GENERIC_ERROR_MESSAGE);
   }
 }

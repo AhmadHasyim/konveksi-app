@@ -3,7 +3,7 @@ import { PageContainer, PageHeader } from "@/components/shared/page-header";
 import { PERMISSION_CODES } from "@/lib/constants/permissions";
 import { requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db/prisma";
-import { HasilView, type HasilRow } from "@/features/produksi/components/hasil-view";
+import { HasilView, type HasilRow, type StockMoveInfo } from "@/features/produksi/components/hasil-view";
 
 export const metadata: Metadata = { title: "Hasil Produksi" };
 
@@ -62,6 +62,38 @@ export default async function HasilProduksiPage() {
     }),
   ]);
 
+  // Mutasi stok terkait tiap batch jahit (produksi berulang → PRODUCTION_IN/OUT).
+  const moves = await prisma.stockMovement.findMany({
+    where: { refType: "PRODUCTION", refId: { in: sewings.map((s) => s.id) } },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      type: true,
+      qty: true,
+      note: true,
+      createdAt: true,
+      refId: true,
+      stock: {
+        select: { color: { select: { name: true } }, size: { select: { label: true } } },
+      },
+    },
+  });
+  const movesByRef = new Map<string, StockMoveInfo[]>();
+  for (const m of moves) {
+    if (!m.refId) continue;
+    const list = movesByRef.get(m.refId) ?? [];
+    list.push({
+      id: m.id,
+      date: m.createdAt.toISOString(),
+      type: m.type,
+      qty: m.qty,
+      note: m.note,
+      colorName: m.stock.color?.name ?? null,
+      sizeLabel: m.stock.size?.label ?? null,
+    });
+    movesByRef.set(m.refId, list);
+  }
+
   // Gabung cutting + jahit dalam satu daftar; urut tanggal naik (A→Z).
   const rows: HasilRow[] = [
     ...cuttings.map<HasilRow>((c) => ({
@@ -105,6 +137,7 @@ export default async function HasilProduksiPage() {
       suratJalan: s.suratJalan,
       note: s.note,
       items: s.items.map((i) => ({ code: i.size.code, label: i.size.label, qty: i.qty })),
+      stockMoves: movesByRef.get(s.id) ?? [],
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
 

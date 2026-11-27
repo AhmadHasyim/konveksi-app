@@ -45,29 +45,47 @@ export interface FinanceAgg {
 }
 
 /**
- * Agregasi finansial dari order SHIPPED/COMPLETED pada rentang periode.
- * HPP = Σ qty × Product.hpp (flat). qty memakai orderedQty — cukup akurat
- * karena order terkirim umumnya sama dengan actual; koreksi per actual qty
- * menyusul setelah data picking matang.
+ * Agregasi finansial dari order SHIPPED/COMPLETED + transaksi penjualan
+ * barang jadi (SaleTransaction COMPLETED) pada rentang periode.
+ * HPP order = Σ qty × Product.hpp; HPP transaksi = snapshot hppPerUnit
+ * (fallback HPP produk bila transaksi lama belum punya snapshot).
  */
 export async function financeAgg(period: PeriodKey): Promise<FinanceAgg> {
   const { start, end } = periodRange(period);
 
-  const items = await prisma.salesOrderItem.findMany({
-    where: {
-      order: {
-        status: { in: ["SHIPPED", "COMPLETED"] },
-        ...(start ? { date: { gte: start, lte: end } } : { date: { lte: end } }),
+  const dateFilter = start ? { gte: start, lte: end } : { lte: end };
+
+  const [items, saleItems] = await Promise.all([
+    prisma.salesOrderItem.findMany({
+      where: {
+        order: {
+          status: { in: ["SHIPPED", "COMPLETED"] },
+          date: dateFilter,
+        },
       },
-    },
-    select: {
-      orderedQty: true,
-      subtotal: true,
-      productId: true,
-      product: { select: { code: true, name: true, hpp: true } },
-      order: { select: { channel: true, id: true } },
-    },
-  });
+      select: {
+        orderedQty: true,
+        subtotal: true,
+        productId: true,
+        product: { select: { code: true, name: true, hpp: true } },
+        order: { select: { channel: true, id: true } },
+      },
+    }),
+    prisma.saleTransactionItem.findMany({
+      where: {
+        transaction: { status: "COMPLETED", date: dateFilter },
+      },
+      select: {
+        qty: true,
+        subtotal: true,
+        unitPrice: true,
+        hppPerUnit: true,
+        productId: true,
+        product: { select: { code: true, name: true, hpp: true } },
+        transaction: { select: { channel: true, id: true } },
+      },
+    }),
+  ]);
 
   const byProduct = new Map<string, ProductMargin>();
   const byChannel = new Map<string, { qty: number; revenue: number }>();
@@ -77,40 +95,68 @@ export async function financeAgg(period: PeriodKey): Promise<FinanceAgg> {
   let missingHpp = 0;
   const orderIds = new Set<string>();
 
-  for (const i of items) {
-    const p = i.product;
-    const unitHpp = p.hpp;
-    const lineHpp = unitHpp === null ? 0 : unitHpp * i.orderedQty;
-    if (unitHpp === null) missingHpp += i.orderedQty;
+  const accumulate = (p: {
+    productId: string;
+    code: string;
+    name: string;
+    hpp: number | null;
+  }, lineQty: number, lineRevenue: number, lineHpp: number | null, channel: string, refId: string) => {
+    if (lineHpp === null) missingHpp += lineQty;
+    const effHpp = lineHpp ?? 0;
 
-    revenue += i.subtotal;
-    hpp += lineHpp;
-    qty += i.orderedQty;
-    orderIds.add(i.order.id);
+    revenue += lineRevenue;
+    hpp += effHpp;
+    qty += lineQty;
+    orderIds.add(refId);
 
     const cur =
-      byProduct.get(i.productId) ??
+      byProduct.get(p.productId) ??
       ({
-        productId: i.productId,
+        productId: p.productId,
         code: p.code,
         name: p.name,
         qty: 0,
         revenue: 0,
         hpp: 0,
-        hppPerUnit: unitHpp,
+        hppPerUnit: lineHpp === null ? null : Math.round(lineHpp / Math.max(1, lineQty)),
         margin: 0,
       } satisfies ProductMargin);
-    cur.qty += i.orderedQty;
-    cur.revenue += i.subtotal;
-    cur.hpp += lineHpp;
-    cur.hppPerUnit = unitHpp;
+    cur.qty += lineQty;
+    cur.revenue += lineRevenue;
+    cur.hpp += effHpp;
+    if (lineHpp !== null && lineQty > 0) cur.hppPerUnit = Math.round(lineHpp / lineQty);
     cur.margin = cur.revenue - cur.hpp;
-    byProduct.set(i.productId, cur);
+    byProduct.set(p.productId, cur);
 
-    const ch = byChannel.get(i.order.channel) ?? { qty: 0, revenue: 0 };
-    ch.qty += i.orderedQty;
-    ch.revenue += i.subtotal;
-    byChannel.set(i.order.channel, ch);
+    const ch = byChannel.get(channel) ?? { qty: 0, revenue: 0 };
+    ch.qty += lineQty;
+    ch.revenue += lineRevenue;
+    byChannel.set(channel, ch);
+  };
+
+  for (const i of items) {
+    const unitHpp = i.product.hpp;
+    accumulate(
+      { productId: i.productId, ...i.product },
+      i.orderedQty,
+      i.subtotal,
+      unitHpp === null ? null : unitHpp * i.orderedQty,
+      i.order.channel,
+      i.order.id,
+    );
+  }
+
+  for (const s of saleItems) {
+    const unitHpp = s.hppPerUnit ?? s.product.hpp;
+    const subtotal = s.unitPrice > 0 ? s.subtotal : s.unitPrice * s.qty;
+    accumulate(
+      { productId: s.productId, ...s.product },
+      s.qty,
+      subtotal,
+      unitHpp === null ? null : unitHpp * s.qty,
+      s.transaction.channel ?? "OFFLINE",
+      s.transaction.id,
+    );
   }
 
   const perProduct = [...byProduct.values()].sort((a, b) => b.revenue - a.revenue);

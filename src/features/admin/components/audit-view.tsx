@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { StatusBadge } from "@/components/shared/status-badge";
 
 export interface AuditRow {
@@ -32,20 +33,28 @@ export function AuditView({ logs, modules }: { logs: AuditRow[]; modules: string
   const [q, setQ] = useState("");
   const [mod, setMod] = useState("ALL");
   const [act, setAct] = useState("ALL");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [detail, setDetail] = useState<AuditRow | null>(null);
 
   const filtered = useMemo(
     () =>
       logs.filter(
-        (l) =>
-          (mod === "ALL" || l.module === mod) &&
-          (act === "ALL" || l.action === act) &&
-          (q === "" ||
-            l.recordId?.toLowerCase().includes(q.toLowerCase()) ||
-            l.user?.username.toLowerCase().includes(q.toLowerCase()) ||
-            l.module.toLowerCase().includes(q.toLowerCase())),
+        (l) => {
+          const day = l.createdAt.slice(0, 10);
+          return (
+            (mod === "ALL" || l.module === mod) &&
+            (act === "ALL" || l.action === act) &&
+            (!from || day >= from) &&
+            (!to || day <= to) &&
+            (q === "" ||
+              l.recordId?.toLowerCase().includes(q.toLowerCase()) ||
+              l.user?.username.toLowerCase().includes(q.toLowerCase()) ||
+              l.module.toLowerCase().includes(q.toLowerCase()))
+          );
+        },
       ),
-    [logs, q, mod, act],
+    [logs, q, mod, act, from, to],
   );
 
   const columns: DataTableColumn<AuditRow>[] = [
@@ -106,6 +115,16 @@ export function AuditView({ logs, modules }: { logs: AuditRow[]; modules: string
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className="w-64"
+        />
+        <DateRangeFilter
+          from={from}
+          to={to}
+          onFromChange={setFrom}
+          onToChange={setTo}
+          onClear={() => {
+            setFrom("");
+            setTo("");
+          }}
         />
         <span className="ml-auto text-xs text-slate-500">
           {filtered.length} dari {logs.length} entri terakhir

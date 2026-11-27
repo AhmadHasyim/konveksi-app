@@ -618,8 +618,9 @@ model SaleTransaction {
   cancelledAt DateTime?
   createdAt   DateTime   @default(now())
 
-  user  User?                 @relation(fields: [userId], references: [id])
-  items SaleTransactionItem[]
+  user    User?                 @relation(fields: [userId], references: [id])
+  items   SaleTransactionItem[]
+  returns Return[]
 
   @@index([date])
   @@index([status])
@@ -634,11 +635,15 @@ model SaleTransactionItem {
   colorId       String? // null = tanpa warna (aksesori)
   sizeId        String? // null = tanpa ukuran
   qty           Int
+  unitPrice     Int     @default(0) // snapshot harga jual saat transaksi
+  hppPerUnit    Int? // snapshot HPP saat transaksi (null = belum ada HPP)
+  subtotal      Int     @default(0) // qty × unitPrice — disimpan, bukan dihitung ulang
 
   transaction SaleTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   product     Product         @relation(fields: [productId], references: [id])
   color       Color?          @relation(fields: [colorId], references: [id], onDelete: SetNull)
   size        Size?           @relation(fields: [sizeId], references: [id], onDelete: SetNull)
+  returnItems ReturnItem[]
 
   @@index([transactionId])
   @@index([productId])
@@ -1049,32 +1054,38 @@ model ShipmentItem {
 // Retur — penerimaan barang retur. TIDAK otomatis nambah stok:
 // stok hanya naik bila layak jual (RETURN_IN).
 model Return {
-  id        String   @id @default(cuid())
-  orderId   String
-  date      DateTime @default(now())
-  userId    String?  // penerima retur
-  note      String?
-  createdAt DateTime @default(now())
+  id                String   @id @default(cuid())
+  orderId           String? // retur dari order marketplace
+  saleTransactionId String? // retur dari transaksi penjualan barang jadi
+  date              DateTime @default(now())
+  userId            String?  // penerima retur
+  note              String?
+  createdAt         DateTime @default(now())
 
-  order  SalesOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  user   User?        @relation(fields: [userId], references: [id])
-  items  ReturnItem[]
+  order           SalesOrder?      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  saleTransaction SaleTransaction? @relation(fields: [saleTransactionId], references: [id], onDelete: Cascade)
+  user            User?            @relation(fields: [userId], references: [id])
+  items           ReturnItem[]
 
   @@index([orderId])
+  @@index([saleTransactionId])
   @@index([date])
   @@map("returns")
 }
 
 model ReturnItem {
-  id          String @id @default(cuid())
-  returnId    String
-  orderItemId String
-  qty         Int // jumlah diterima
-  restock     Boolean @default(false) // layak jual → RETURN_IN (stok naik)
+  id                        String  @id @default(cuid())
+  returnId                  String
+  orderItemId               String? // retur dari order marketplace
+  saleTransactionItemId     String? // retur dari transaksi penjualan
+  qty                       Int // jumlah diterima
+  restock                   Boolean @default(false) // layak jual → RETURN_IN (stok naik)
 
-  retur    Return         @relation(fields: [returnId], references: [id], onDelete: Cascade)
-  orderItem SalesOrderItem @relation(fields: [orderItemId], references: [id])
+  retur               Return?             @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem           SalesOrderItem?     @relation(fields: [orderItemId], references: [id])
+  saleTransactionItem SaleTransactionItem? @relation(fields: [saleTransactionItemId], references: [id])
 
   @@index([returnId])
+  @@index([saleTransactionItemId])
   @@map("return_items")
 }

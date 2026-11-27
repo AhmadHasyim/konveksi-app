@@ -94,7 +94,7 @@ const FLOWS: Flow[] = [
         who: "Produksi",
       },
     ],
-    tip: "Bingung mulai dari mana? Buka menu Produksi — di atas halaman ada kartu “Alur Penginputan” langkah 1–6 yang bisa diklik langsung.",
+    tip: "Bingung mulai dari mana? Buka menu Produksi — di atas halaman ada kartu “Alur Penginputan” langkah 1–6 yang bisa diklik langsung. Aturan pengaman: stok tidak boleh minus, pengambilan tidak boleh melebihi sisa potongan, dan setor hanya bisa sekali per baris.",
   },
   {
     title: "Alur 2 — Jual langsung (toko / reseller / offline)",
@@ -105,7 +105,7 @@ const FLOWS: Flow[] = [
       {
         n: 1,
         title: "Buat transaksi penjualan",
-        desc: "Penjualan → “Transaksi Baru”: pilih produk, warna, ukuran, tanggal, channel (boleh kosong), jumlah pcs — boleh banyak item sekaligus dalam satu transaksi. Simpan → nomor TRX + stok barang jadi otomatis berkurang. Kalau stok kurang, sistem menolak dan menyebutkan sisa stok.",
+        desc: "Penjualan → “Transaksi Baru”: pilih produk, warna, ukuran, tanggal, channel (boleh kosong), jumlah pcs, dan harga satuan — boleh banyak item sekaligus dalam satu transaksi. Total rupiah terhitung otomatis. Simpan → nomor TRX + stok barang jadi otomatis berkurang. Kalau stok kurang, sistem menolak dan menyebutkan sisa stok.",
         href: "/penjualan/transaksi",
         linkLabel: "Transaksi Penjualan",
         who: "Admin / Penjualan",
@@ -119,6 +119,7 @@ const FLOWS: Flow[] = [
         who: "Admin",
       },
     ],
+    tip: "Sebelum Simpan, cek 3 hal: tanggal, warna+ukuran, dan harga per pcs (bukan total). Salah input? Klik Batalkan — jangan membuat transaksi baru sebagai penutup.",
   },
   {
     title: "Alur 3 — Pesanan marketplace (Shopee / TikTok / Live)",
@@ -153,7 +154,7 @@ const FLOWS: Flow[] = [
       {
         n: 4,
         title: "Barang dikembalikan pembeli?",
-        desc: "Catat di menu Retur. Pilih “restock” hanya bila barang layak jual kembali — stok naik otomatis.",
+        desc: "Catat di menu Retur. Pilih sumbernya: Order marketplace atau Transaksi Penjualan. Centang “restock” hanya bila barang layak jual kembali — stok naik otomatis.",
         href: "/retur",
         linkLabel: "Retur",
         who: "Admin",
@@ -169,7 +170,7 @@ const FLOWS: Flow[] = [
       {
         n: 1,
         title: "Monitoring Stok",
-        desc: "Saldo tiga jenis stok dalam satu layar: barang jadi, bahan baku, dan bahan jadi (semi jadi).",
+        desc: "Saldo tiga jenis stok dalam satu layar: barang jadi, bahan baku, dan bahan jadi (semi jadi). Atur rentang tanggal untuk melihat masuk, keluar, dan saldo sampai tanggal itu.",
         href: "/persediaan",
         linkLabel: "Monitoring Stok",
         who: "Semua (sesuai hak akses)",
@@ -185,15 +186,31 @@ const FLOWS: Flow[] = [
       {
         n: 3,
         title: "Selisih Produksi",
-        desc: "Siapa penjahit/kancing yang masih kurang menyetor — per orang, bisa dicetak.",
+        desc: "Siapa penjahit/kancing yang masih kurang menyetor — per orang dan per ukuran, bisa dicetak.",
         href: "/produksi/selisih",
         linkLabel: "Selisih Produksi",
         who: "Produksi / Owner",
       },
       {
         n: 4,
+        title: "Koreksi stok (bila perlu)",
+        desc: "Angka fisik berbeda dengan sistem? Buka Barang Jadi → tombol “Koreksi” pada baris stok: isi selisih (+/−) dan alasan. Tercatat sebagai ADJUSTMENT di Mutasi Stok.",
+        href: "/stok/barang-jadi",
+        linkLabel: "Barang Jadi → Koreksi",
+        who: "Gudang / Admin (hak kelola stok)",
+      },
+      {
+        n: 5,
+        title: "Catat arus kas",
+        desc: "Owner mencatat kas masuk/keluar (tarik saldo marketplace, beli bahan, gaji, operasional) di menu Kas — otomatis masuk saldo di Laporan Keuangan.",
+        href: "/owner/kas",
+        linkLabel: "Kas",
+        who: "Owner",
+      },
+      {
+        n: 6,
         title: "Laporan & Keuangan",
-        desc: "Laporan penjualan, produk terlaris (Analytics) dan HPP, keuntungan, margin, laporan keuangan (Owner).",
+        desc: "Laporan penjualan, produk terlaris (Analytics) dan HPP, riwayat HPP + laba penjualan, keuntungan, margin, laporan keuangan (Owner).",
         href: "/laporan",
         linkLabel: "Laporan",
         who: "Owner",
@@ -269,9 +286,13 @@ export default function AlurKerjaPage() {
         })}
       </div>
 
-      <p className="text-center text-xs text-slate-400">
-        Panduan lengkap (fitur per menu, impor Excel, FAQ) ada di dokumen PANDUAN PENGGUNA yang dibagikan admin.
-      </p>
+      <div className="rounded-xl border border-teal-200 bg-teal-50/60 px-4 py-3 text-center text-sm leading-relaxed text-teal-900">
+        Ingin belajar tiap menu langkah demi langkah? Buka{" "}
+        <Link href="/panduan" className="font-semibold underline underline-offset-2">
+          Panduan Modul
+        </Link>{" "}
+        — ada tujuan tiap modul, langkah pertama, penanda “cek berhasil”, dan kesalahan umum.
+      </div>
     </PageContainer>
   );
 }

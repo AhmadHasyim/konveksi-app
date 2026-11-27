@@ -1,6 +1,8 @@
 import {
   BadgeDollarSign,
+  Banknote,
   BarChart3,
+  BookOpen,
   Boxes,
   Calculator,
   ClipboardCheck,
@@ -92,6 +94,12 @@ export const MENU_ITEMS: MenuItem[] = [
     title: "Alur Kerja",
     href: "/alur-kerja",
     icon: Route,
+    group: "OVERVIEW",
+  },
+  {
+    title: "Panduan Modul",
+    href: "/panduan",
+    icon: BookOpen,
     group: "OVERVIEW",
   },
   // ── OPERASIONAL: Order → Picking → Kirim → Retur ──
@@ -329,6 +337,13 @@ export const MENU_ITEMS: MenuItem[] = [
     href: "/owner/keuntungan",
     icon: Coins,
     permission: PERMISSION_CODES.PROFIT_VIEW,
+    group: "FINANCIAL",
+  },
+  {
+    title: "Kas",
+    href: "/owner/kas",
+    icon: Banknote,
+    permission: PERMISSION_CODES.FINANCIAL_REPORT_VIEW,
     group: "FINANCIAL",
   },
   {

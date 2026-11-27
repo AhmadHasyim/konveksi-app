@@ -76,7 +76,13 @@ async function duplicate(
   where: Record<string, unknown>,
   id?: string,
 ): Promise<boolean> {
-  const found = await (prisma[model] as any).findFirst({
+  const delegate = prisma[model] as unknown as {
+    findFirst: (args: {
+      where: Record<string, unknown>;
+      select: { id: true };
+    }) => Promise<{ id: string } | null>;
+  };
+  const found = await delegate.findFirst({
     where: { ...where, ...(id ? { NOT: { id } } : {}) },
     select: { id: true },
   });

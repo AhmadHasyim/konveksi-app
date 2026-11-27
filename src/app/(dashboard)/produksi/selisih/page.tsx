@@ -16,11 +16,12 @@ export default async function SelisihProduksiPage() {
     <PageContainer>
       <PageHeader
         title="Selisih Produksi"
-        description="Rekap pengeluaran & pengembalian per penjahit — Diberikan − Kembali = Selisih. Semua angka dihitung dari transaksi, bukan input manual."
+        description="Rekap cutting, pengeluaran & pengembalian per penjahit — Diberikan − Kembali = Selisih, plus selisih potongan per ukuran. Semua angka dihitung dari transaksi, bukan input manual."
       />
       <SelisihView
         perSewist={report.perSewist}
         rows={report.rows}
+        perSize={report.perSize}
         totalGiven={report.totalGiven}
         totalSetor={report.totalSetor}
         totalSelisih={report.totalSelisih}

@@ -8,7 +8,6 @@ import { buttonStyles } from "@/components/ui/button";
 import { ExportButtons } from "@/components/shared/export-buttons";
 import { PERMISSION_CODES } from "@/lib/constants/permissions";
 import { requirePermission } from "@/lib/permissions";
-import { prisma } from "@/lib/db/prisma";
 import { formatCurrency } from "@/lib/utils/format";
 import { RangeTabs, formatDay, pickRange } from "@/features/analytics/shared";
 import { getLaporanDaily, type LaporanDailyRow } from "@/features/analytics/laporan";

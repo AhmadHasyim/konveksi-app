@@ -166,3 +166,80 @@ export async function getHppHistoryRows(limit = 300): Promise<HppHistoryRow[]> {
     };
   });
 }
+
+/** Baris histori penjualan barang jadi — harga jual, HPP snapshot, laba per item. */
+export interface SaleMarginRow {
+  id: string;
+  number: string;
+  date: string;
+  channel: string | null;
+  status: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  colorName: string | null;
+  sizeLabel: string | null;
+  qty: number;
+  returnedQty: number;
+  unitPrice: number;
+  hppPerUnit: number | null;
+  revenue: number;
+  hpp: number;
+  margin: number;
+  marginPct: number | null;
+}
+
+/** Histori penjualan + margin — HPP pakai snapshot saat transaksi (hppPerUnit). */
+export async function getSaleMarginRows(limit = 500): Promise<SaleMarginRow[]> {
+  const items = await prisma.saleTransactionItem.findMany({
+    orderBy: { transaction: { date: "desc" } },
+    take: limit,
+    select: {
+      id: true,
+      qty: true,
+      unitPrice: true,
+      subtotal: true,
+      hppPerUnit: true,
+      productId: true,
+      product: { select: { code: true, name: true, hpp: true } },
+      color: { select: { name: true } },
+      size: { select: { label: true } },
+      returnItems: { select: { qty: true } },
+      transaction: {
+        select: {
+          number: true,
+          date: true,
+          channel: true,
+          status: true,
+        },
+      },
+    },
+  });
+
+  return items.map((i) => {
+    const hppPerUnit = i.hppPerUnit ?? i.product.hpp;
+    const revenue = i.unitPrice > 0 ? i.subtotal : i.unitPrice * i.qty;
+    const hpp = hppPerUnit === null ? 0 : hppPerUnit * i.qty;
+    const margin = revenue - hpp;
+    return {
+      id: i.id,
+      number: i.transaction.number,
+      date: i.transaction.date.toISOString().slice(0, 10),
+      channel: i.transaction.channel,
+      status: i.transaction.status,
+      productId: i.productId,
+      productCode: i.product.code,
+      productName: i.product.name,
+      colorName: i.color?.name ?? null,
+      sizeLabel: i.size?.label ?? null,
+      qty: i.qty,
+      returnedQty: i.returnItems.reduce((s, r) => s + r.qty, 0),
+      unitPrice: i.unitPrice,
+      hppPerUnit,
+      revenue,
+      hpp,
+      margin,
+      marginPct: revenue > 0 ? Math.round((margin / revenue) * 1000) / 10 : null,
+    };
+  });
+}

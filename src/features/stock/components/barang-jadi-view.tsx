@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { Settings2 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { toast } from "@/components/ui/toast";
+import { FormField } from "@/features/master/components/field";
+import { adjustStock } from "@/features/stock/actions";
 import { cn } from "@/lib/utils";
 
 export interface StockRow {
@@ -20,9 +27,41 @@ export interface StockRow {
 
 const CRITIS = 5; // ≤ 5 pcs dianggap kritis
 
-export function BarangJadiView({ rows }: { rows: StockRow[] }) {
+export function BarangJadiView({ rows, canManage = false }: { rows: StockRow[]; canManage?: boolean }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "ready" | "low" | "out">("all");
+  const [adjustRow, setAdjustRow] = useState<StockRow | null>(null);
+  const [delta, setDelta] = useState("");
+  const [reason, setReason] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const closeAdjust = () => {
+    setAdjustRow(null);
+    setDelta("");
+    setReason("");
+  };
+
+  const submitAdjust = () => {
+    if (!adjustRow) return;
+    const n = Number(delta.replace(/[^\d-]/g, ""));
+    if (!Number.isInteger(n) || n === 0) {
+      toast.error("Isi selisih bulat, boleh positif/negatif, tidak boleh 0.");
+      return;
+    }
+    if (reason.trim().length < 3) {
+      toast.error("Alasan koreksi minimal 3 karakter.");
+      return;
+    }
+    startTransition(async () => {
+      const res = await adjustStock({ stockId: adjustRow.id, delta: n, reason: reason.trim() });
+      if (res.success) {
+        toast.success(`Stok diperbarui menjadi ${res.data.qty} pcs.`);
+        closeAdjust();
+      } else {
+        toast.error(res.message);
+      }
+    });
+  };
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -106,9 +145,24 @@ export function BarangJadiView({ rows }: { rows: StockRow[] }) {
         ),
     },
     { key: "updatedAt", header: "Diperbarui", render: (r) => <span className="text-xs text-slate-400">{r.updatedAt.slice(0, 10)}</span> },
+    ...(canManage
+      ? [
+          {
+            key: "aksi",
+            header: "Aksi",
+            render: (r: StockRow) => (
+              <Button variant="outline" size="sm" onClick={() => setAdjustRow(r)} title="Koreksi stok">
+                <Settings2 className="mr-1 size-3.5" aria-hidden />
+                Koreksi
+              </Button>
+            ),
+          } satisfies DataTableColumn<StockRow>,
+        ]
+      : []),
   ];
 
   return (
+    <>
     <DataTable
       title="Stok Barang Jadi"
       description={`${rows.length} baris stok — kritis ≤ ${CRITIS} pcs.`}
@@ -141,7 +195,56 @@ export function BarangJadiView({ rows }: { rows: StockRow[] }) {
         </div>
       }
       emptyTitle="Belum ada baris stok"
-      emptyDescription="Stok tercipta otomatis dari hasil produksi / retur restock, atau input penyesuaian ( menyusul )."
+      emptyDescription="Stok tercipta otomatis dari hasil produksi / retur restock, atau koreksi manual lewat tombol Koreksi."
     />
+
+      <Modal
+        open={adjustRow !== null}
+        onClose={closeAdjust}
+        title="Koreksi Stok"
+        description={
+          adjustRow
+            ? `${adjustRow.productCode} · ${adjustRow.productName}${adjustRow.sizeLabel ? ` · ${adjustRow.sizeLabel}` : ""}`
+            : undefined
+        }
+        className="max-w-md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={closeAdjust} disabled={pending}>
+              Batal
+            </Button>
+            <Button onClick={submitAdjust} disabled={pending}>
+              {pending ? "Menyimpan…" : "Simpan Koreksi"}
+            </Button>
+          </div>
+        }
+      >
+        {adjustRow ? (
+          <div className="space-y-4">
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              Stok saat ini: <strong className="text-slate-800">{adjustRow.qty} pcs</strong>
+            </div>
+            <FormField label="Selisih koreksi" required hint="Angka positif = nambah stok, negatif = kurang stok.">
+              <Input
+                inputMode="numeric"
+                value={delta}
+                onChange={(e) => setDelta(e.target.value)}
+                placeholder="mis. 3 atau -2"
+                disabled={pending}
+              />
+            </FormField>
+            <FormField label="Alasan" required hint="Tercatat di mutasi stok & audit log.">
+              <Input
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="mis. opname akhir bulan"
+                maxLength={200}
+                disabled={pending}
+              />
+            </FormField>
+          </div>
+        ) : null}
+      </Modal>
+    </>
   );
 }

@@ -5,6 +5,7 @@ export interface SaleItemInput {
   colorId: string;
   sizeId: string;
   qty: number;
+  unitPrice?: number;
 }
 
 /**

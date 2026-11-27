@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { PackageCheck, Scissors, Hand, ChevronDown, History, Search } from "lucide-react";
+import { PackageCheck, Package, Scissors, Hand, ChevronDown, History, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -20,6 +20,17 @@ export interface HasilItem {
   code: string;
   label: string;
   qty: number;
+}
+
+/** Mutasi stok barang jadi yang terhubung ke batch (PRODUCTION_IN/OUT). */
+export interface StockMoveInfo {
+  id: string;
+  date: string;
+  type: string;
+  qty: number;
+  note: string | null;
+  colorName: string | null;
+  sizeLabel: string | null;
 }
 
 export interface HasilRow {
@@ -42,6 +53,7 @@ export interface HasilRow {
   suratJalan: string | null; // jahit — no. surat jalan
   note: string | null;
   items: HasilItem[]; // rincian qty per ukuran
+  stockMoves?: StockMoveInfo[]; // produksi berulang → mutasi stok tercatat
 }
 
 export interface CuttingOption {
@@ -1196,6 +1208,38 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
                 </div>
               )}
             </section>
+
+            {detail.stockMoves && detail.stockMoves.length > 0 ? (
+              <section className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <Package className="size-3.5" aria-hidden />
+                  </span>
+                  <h3 className="text-sm font-semibold text-slate-800">Mutasi Stok</h3>
+                  <span className="text-xs text-slate-400">· efek batch ini ke gudang</span>
+                </div>
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {detail.stockMoves.map((m) => {
+                    const isIn = m.type === "PRODUCTION_IN";
+                    return (
+                      <div key={m.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                        <div className="min-w-0">
+                          <span className="block text-xs text-slate-500">{formatDate(m.date)}</span>
+                          <span className="block truncate text-slate-700">
+                            {[m.colorName, m.sizeLabel].filter(Boolean).join(" · ") || "—"}
+                          </span>
+                          {m.note ? <span className="block truncate text-[11px] text-slate-400">{m.note}</span> : null}
+                        </div>
+                        <span className={`shrink-0 font-semibold tabular-nums ${isIn ? "text-emerald-700" : "text-red-600"}`}>
+                          {isIn ? "+" : "−"}
+                          {m.qty} pcs
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
           </div>
         ) : null}
       </Modal>

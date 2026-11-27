@@ -196,12 +196,14 @@ export async function getTrackingSummary(): Promise<TrackingSummary> {
 // Laporan selisih produksi per penjahit
 // ---------------------------------------------------------------------------
 
+export type SelisihStage = "CUTTING" | "SEWIST" | "BUTTONING";
+
 export interface SelisihRow {
   sewingId: string;
   date: string;
   suratJalan: string | null;
   sewistName: string;
-  stage: "SEWIST" | "BUTTONING"; // penjahit / kancing
+  stage: SelisihStage; // cutting / penjahit / kancing
   productName: string;
   colorName: string;
   given: number;
@@ -209,15 +211,26 @@ export interface SelisihRow {
   delta: number | null; // null = belum disetor
 }
 
+/** Selisih per ukuran: potongan cutting vs yang diambil penjahit (per produk × warna × ukuran). */
+export interface SizeSelisihRow {
+  key: string;
+  productName: string;
+  colorName: string;
+  sizeLabel: string;
+  cutting: number; // pcs dipotong
+  dijahit: number; // pcs diambil penjahit (SEWIST + BUTTONING)
+  selisih: number; // cutting − dijahit
+}
+
 export async function getSelisihReport(): Promise<{
   perSewist: Holding[];
   rows: SelisihRow[];
+  perSize: SizeSelisihRow[];
   totalGiven: number;
   totalSetor: number;
   totalSelisih: number;
 }> {
-  const [holdings, sewings] = await Promise.all([
-    getPenjahitHoldings(),
+  const [sewings, cuttings] = await Promise.all([
     prisma.sewing.findMany({
       orderBy: { date: "desc" },
       take: 500,
@@ -225,9 +238,19 @@ export async function getSelisihReport(): Promise<{
         sewist: { select: { name: true } },
         product: { select: { name: true } },
         color: { select: { name: true } },
-        items: { select: { qty: true } },
+        items: { select: { qty: true, sizeId: true, size: { select: { label: true } } } },
       },
       // stage ikut ter-include (field biasa)
+    }),
+    prisma.cutting.findMany({
+      orderBy: { date: "desc" },
+      take: 500,
+      include: {
+        team: { select: { name: true } },
+        product: { select: { name: true } },
+        color: { select: { name: true } },
+        items: { select: { qty: true, sizeId: true, size: { select: { label: true } } } },
+      },
     }),
   ]);
 
@@ -253,7 +276,7 @@ export async function getSelisihReport(): Promise<{
     .map((h) => ({ ...h, held: h.given - h.setor }))
     .sort((a, b) => b.held - a.held);
 
-  const rows: SelisihRow[] = sewings.map((s) => {
+  const sewingRows: SelisihRow[] = sewings.map((s) => {
     const given = s.items.reduce((a, i) => a + i.qty, 0);
     return {
       sewingId: s.id,
@@ -269,7 +292,54 @@ export async function getSelisihReport(): Promise<{
     };
   });
 
+  // Rincian juga memuat batch cutting (siapa memotong, berapa pcs per ukuran).
+  const cuttingRows: SelisihRow[] = cuttings.map((c) => ({
+    sewingId: `C-${c.id}`,
+    date: c.date.toISOString(),
+    suratJalan: null,
+    sewistName: c.team.name,
+    stage: "CUTTING" as const,
+    productName: c.product.name,
+    colorName: c.color.name,
+    given: c.items.reduce((a, i) => a + i.qty, 0),
+    setor: null,
+    delta: null,
+  }));
+
+  const rows = [...sewingRows, ...cuttingRows].sort((a, b) => b.date.localeCompare(a.date));
+
+  // Selisih per ukuran: cutting − pengambilan penjahit.
+  const sizeMap = new Map<string, SizeSelisihRow>();
+  for (const c of cuttings) {
+    for (const it of c.items) {
+      const key = `${c.productId}|${c.colorId}|${it.sizeId}`;
+      const cur =
+        sizeMap.get(key) ??
+        {
+          key,
+          productName: c.product.name,
+          colorName: c.color.name,
+          sizeLabel: it.size.label,
+          cutting: 0,
+          dijahit: 0,
+          selisih: 0,
+        };
+      cur.cutting += it.qty;
+      sizeMap.set(key, cur);
+    }
+  }
+  for (const s of sewings) {
+    for (const it of s.items) {
+      const key = `${s.productId}|${s.colorId}|${it.sizeId}`;
+      const cur = sizeMap.get(key);
+      if (cur) cur.dijahit += it.qty;
+    }
+  }
+  const perSize = [...sizeMap.values()]
+    .map((r) => ({ ...r, selisih: r.cutting - r.dijahit }))
+    .sort((a, b) => b.selisih - a.selisih || a.productName.localeCompare(b.productName));
+
   const totalGiven = perSewist.reduce((a, h) => a + h.given, 0);
   const totalSetor = perSewist.reduce((a, h) => a + h.setor, 0);
-  return { perSewist, rows, totalGiven, totalSetor, totalSelisih: totalGiven - totalSetor };
+  return { perSewist, rows, perSize, totalGiven, totalSetor, totalSelisih: totalGiven - totalSetor };
 }

@@ -25,34 +25,52 @@ interface TopProductRow {
 export default async function ProdukTerlarisPage() {
   await requirePermission(PERMISSION_CODES.REPORT_VIEW);
 
-  // Aggregate item order terealisasi (SHIPPED / COMPLETED) per produk.
-  const grouped = await prisma.salesOrderItem.groupBy({
-    by: ["productId"],
-    where: { order: { status: { in: ["SHIPPED", "COMPLETED"] } } },
-    _sum: { orderedQty: true, subtotal: true },
-    orderBy: { _sum: { orderedQty: "desc" } },
-    take: 50,
-  });
+  // Aggregate item order terealisasi (SHIPPED / COMPLETED) + transaksi penjualan per produk.
+  const [grouped, saleGrouped] = await Promise.all([
+    prisma.salesOrderItem.groupBy({
+      by: ["productId"],
+      where: { order: { status: { in: ["SHIPPED", "COMPLETED"] } } },
+      _sum: { orderedQty: true, subtotal: true },
+      orderBy: { _sum: { orderedQty: "desc" } },
+      take: 50,
+    }),
+    prisma.saleTransactionItem.groupBy({
+      by: ["productId"],
+      where: { transaction: { status: "COMPLETED" } },
+      _sum: { qty: true, subtotal: true },
+    }),
+  ]);
+
+  const merged = new Map<string, { productId: string; qty: number; amount: number }>();
+  for (const g of grouped) {
+    merged.set(g.productId, { productId: g.productId, qty: g._sum.orderedQty ?? 0, amount: g._sum.subtotal ?? 0 });
+  }
+  for (const g of saleGrouped) {
+    const cur = merged.get(g.productId) ?? { productId: g.productId, qty: 0, amount: 0 };
+    cur.qty += g._sum.qty ?? 0;
+    cur.amount += g._sum.subtotal ?? 0;
+    merged.set(g.productId, cur);
+  }
+  const combined = [...merged.values()].sort((a, b) => b.qty - a.qty).slice(0, 50);
 
   const products = await prisma.product.findMany({
-    where: { id: { in: grouped.map((g) => g.productId) } },
+    where: { id: { in: combined.map((g) => g.productId) } },
     select: { id: true, code: true, name: true },
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
-  const maxQty = Math.max(...grouped.map((g) => g._sum.orderedQty ?? 0), 1);
-  const rows: TopProductRow[] = grouped
+  const maxQty = Math.max(...combined.map((g) => g.qty), 1);
+  const rows: TopProductRow[] = combined
     .map((g, i) => {
       const p = productMap.get(g.productId);
-      const qty = g._sum.orderedQty ?? 0;
       return {
         rank: i + 1,
         id: g.productId,
         code: p?.code ?? "—",
         name: p?.name ?? "Produk dihapus",
-        qty,
-        amount: g._sum.subtotal ?? 0,
-        pct: (qty / maxQty) * 100,
+        qty: g.qty,
+        amount: g.amount,
+        pct: (g.qty / maxQty) * 100,
       };
     })
     .sort((a, b) => b.qty - a.qty);
@@ -99,7 +117,7 @@ export default async function ProdukTerlarisPage() {
     <PageContainer>
       <PageHeader
         title="Produk Terlaris"
-        description="Peringkat produk berdasarkan qty terjual dari order berstatus terkirim atau selesai."
+        description="Peringkat produk berdasarkan qty terjual dari order terkirim/selesai dan transaksi penjualan barang jadi."
         actions={
           <Link href="/laporan" className={buttonStyles("outline", "sm")}>
             <ArrowLeft aria-hidden />

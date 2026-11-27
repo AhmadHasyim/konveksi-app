@@ -16,20 +16,35 @@ export default async function TargetPage() {
     orderBy: [{ year: "asc" }, { month: "asc" }],
   });
 
-  // Aktual per periode: agregat order non-batal dari tahun target terjauh → sekarang.
+  // Aktual per periode: agregat order non-batal + transaksi penjualan barang jadi.
   const minYear = targets.length > 0 ? Math.min(...targets.map((t) => t.year)) : currentYear;
-  const orders = await prisma.salesOrder.findMany({
-    where: { date: { gte: new Date(minYear, 0, 1), lte: new Date() }, status: { not: "CANCELLED" } },
-    select: { date: true, totalQty: true, totalAmount: true },
-  });
+  const since = new Date(minYear, 0, 1);
+  const [orders, sales] = await Promise.all([
+    prisma.salesOrder.findMany({
+      where: { date: { gte: since, lte: new Date() }, status: { not: "CANCELLED" } },
+      select: { date: true, totalQty: true, totalAmount: true },
+    }),
+    prisma.saleTransaction.findMany({
+      where: { date: { gte: since, lte: new Date() }, status: "COMPLETED" },
+      select: { date: true, items: { select: { qty: true, subtotal: true, unitPrice: true } } },
+    }),
+  ]);
 
   const actuals = new Map<string, { pcs: number; amount: number }>();
-  for (const o of orders) {
-    const key = `${o.date.getFullYear()}-${o.date.getMonth() + 1}`;
+  const add = (d: Date, pcs: number, amount: number) => {
+    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
     const cur = actuals.get(key) ?? { pcs: 0, amount: 0 };
-    cur.pcs += o.totalQty;
-    cur.amount += o.totalAmount;
+    cur.pcs += pcs;
+    cur.amount += amount;
     actuals.set(key, cur);
+  };
+  for (const o of orders) add(o.date, o.totalQty, o.totalAmount);
+  for (const s of sales) {
+    add(
+      s.date,
+      s.items.reduce((a, i) => a + i.qty, 0),
+      s.items.reduce((a, i) => a + (i.unitPrice > 0 ? i.subtotal : i.unitPrice * i.qty), 0),
+    );
   }
 
   const rows: TargetRow[] = targets.map((t) => {
@@ -51,7 +66,7 @@ export default async function TargetPage() {
     <PageContainer>
       <PageHeader
         title="Target Sales"
-        description="Target pcs & omzet bulanan beserta komisi dan up-target — capaian dihitung dari order non-batal seluruh channel."
+        description="Target pcs & omzet bulanan beserta komisi dan up-target — capaian dihitung dari order non-batal dan transaksi penjualan barang jadi."
       />
       <TargetView rows={rows} currentYear={currentYear} />
     </PageContainer>

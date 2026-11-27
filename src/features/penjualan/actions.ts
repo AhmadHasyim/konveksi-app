@@ -25,6 +25,7 @@ const itemSchema = z.object({
   colorId: z.string().optional().default(""),
   sizeId: z.string().optional().default(""),
   qty: z.number().int().min(1, "Jumlah minimal 1 pcs").max(1_000_000),
+  unitPrice: z.number().int().min(0).max(2_000_000_000).optional().default(0),
 });
 
 const createSchema = z.object({
@@ -55,7 +56,7 @@ async function resolveUserId(): Promise<string | null> {
  */
 export async function createSaleTransaction(
   input: unknown,
-): Promise<ActionResponse<{ id: string; number: string; totalQty: number }>> {
+): Promise<ActionResponse<{ id: string; number: string; totalQty: number; totalAmount: number }>> {
   try {
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return fail("VALIDATION", "Periksa isian transaksi", fieldErrors(parsed.error));
@@ -71,12 +72,27 @@ export async function createSaleTransaction(
     const [products, colors, sizes] = await Promise.all([
       prisma.product.findMany({
         where: { id: { in: [...new Set(items.map((i) => i.productId))] }, isActive: true },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          hpp: true,
+          hppComponents: { select: { total: true } },
+        },
       }),
       prisma.color.findMany({ where: { id: { in: colorIds } }, select: { id: true, name: true } }),
       prisma.size.findMany({ where: { id: { in: sizeIds } }, select: { id: true, label: true } }),
     ]);
     const productMap = new Map(products.map((p) => [p.id, p.name]));
+    // HPP efektif: Σ komponen bila ada, fallback HPP manual. Disimpan sebagai
+    // snapshot per item supaya histori laba tidak berubah saat HPP master diubah.
+    const hppMap = new Map(
+      products.map((p) => [
+        p.id,
+        p.hppComponents.length > 0
+          ? p.hppComponents.reduce((s, c) => s + c.total, 0)
+          : p.hpp,
+      ]),
+    );
     const colorMap = new Map(colors.map((c) => [c.id, c.name]));
     const sizeMap = new Map(sizes.map((s) => [s.id, s.label]));
     const missing = items.find((i) => !productMap.has(i.productId));
@@ -113,7 +129,17 @@ export async function createSaleTransaction(
               status: "COMPLETED",
               note: data.note || null,
               userId,
-              items: { create: items.map((i) => ({ productId: i.productId, colorId: i.colorId || null, sizeId: i.sizeId || null, qty: i.qty })) },
+              items: {
+                create: items.map((i) => ({
+                  productId: i.productId,
+                  colorId: i.colorId || null,
+                  sizeId: i.sizeId || null,
+                  qty: i.qty,
+                  unitPrice: i.unitPrice ?? 0,
+                  hppPerUnit: hppMap.get(i.productId) ?? null,
+                  subtotal: (i.unitPrice ?? 0) * i.qty,
+                })),
+              },
             },
             select: { id: true, number: true },
           });
@@ -156,9 +182,10 @@ export async function createSaleTransaction(
     if (!trx) return fail("CONFLICT", "Gagal membuat nomor transaksi unik. Silakan coba lagi.");
 
     const totalQty = items.reduce((s, i) => s + i.qty, 0);
-    await logAudit({ userId, action: "CREATE", module: "penjualan", recordId: trx.number, after: { number: trx.number, totalQty, items: items.length } });
+    const totalAmount = items.reduce((s, i) => s + (i.unitPrice ?? 0) * i.qty, 0);
+    await logAudit({ userId, action: "CREATE", module: "penjualan", recordId: trx.number, after: { number: trx.number, totalQty, totalAmount, items: items.length } });
     revalidatePath("/penjualan/transaksi");
-    return ok({ id: trx.id, number: trx.number, totalQty });
+    return ok({ id: trx.id, number: trx.number, totalQty, totalAmount });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "";
     if (msg.startsWith("Stok ")) return fail("STOCK_SHORT", msg);

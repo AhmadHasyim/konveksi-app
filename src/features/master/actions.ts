@@ -75,7 +75,13 @@ async function duplicate(
   code: string,
   id?: string,
 ): Promise<boolean> {
-  const found = await (prisma[model] as any).findFirst({
+  const delegate = prisma[model] as unknown as {
+    findFirst: (args: {
+      where: Record<string, unknown>;
+      select: { id: true };
+    }) => Promise<{ id: string } | null>;
+  };
+  const found = await delegate.findFirst({
     where: { code, ...(id ? { NOT: { id } } : {}) },
     select: { id: true },
   });
@@ -87,7 +93,10 @@ async function assertUnused(
   refs: { model: "stock" | "materialUsage" | "cutting" | "sewing" | "salesOrderItem"; field: string; id: string }[],
 ): Promise<string | null> {
   for (const r of refs) {
-    const n = await (prisma[r.model] as any).count({ where: { [r.field]: r.id } });
+    const delegate = prisma[r.model] as unknown as {
+      count: (args: { where: Record<string, unknown> }) => Promise<number>;
+    };
+    const n = await delegate.count({ where: { [r.field]: r.id } });
     if (n > 0) return r.model;
   }
   return null;

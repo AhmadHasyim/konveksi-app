@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db/prisma";
 import { PERMISSION_CODES as P } from "@/lib/constants/permissions";
-import { requirePermission } from "@/lib/permissions";
+import { requirePermission, hasPermission } from "@/lib/permissions";
 import { PageContainer, PageHeader } from "@/components/shared/page-header";
 import { BarangJadiView, type StockRow } from "@/features/stock/components/barang-jadi-view";
 
 export const metadata: Metadata = { title: "Barang Jadi" };
 
 export default async function BarangJadiPage() {
-  await requirePermission(P.INVENTORY_VIEW);
+  const user = await requirePermission(P.INVENTORY_VIEW);
 
   const stocks = await prisma.stock.findMany({
     take: 500,
@@ -38,7 +38,7 @@ export default async function BarangJadiPage() {
         title="Barang Jadi"
         description="Stok per produk × warna × ukuran. Berkurang otomatis saat pengiriman dikonfirmasi, bertambah dari hasil produksi & retur layak jual."
       />
-      <BarangJadiView rows={rows} />
+      <BarangJadiView rows={rows} canManage={hasPermission(user, P.INVENTORY_MANAGE)} />
     </PageContainer>
   );
 }

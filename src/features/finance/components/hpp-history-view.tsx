@@ -5,6 +5,7 @@ import { History } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { formatCurrency, formatDateTime } from "@/lib/utils/format";
 
 export interface HppHistoryItem {
@@ -28,6 +29,8 @@ export interface HppHistoryItem {
 export function HppHistoryView({ rows }: { rows: HppHistoryItem[] }) {
   const [q, setQ] = useState("");
   const [productFilter, setProductFilter] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   const productOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -37,8 +40,10 @@ export function HppHistoryView({ rows }: { rows: HppHistoryItem[] }) {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const day = (iso: string) => iso.slice(0, 10);
     return rows
       .filter((r) => (productFilter ? r.productId === productFilter : true))
+      .filter((r) => (!from || day(r.createdAt) >= from) && (!to || day(r.createdAt) <= to))
       .filter(
         (r) =>
           !needle ||
@@ -46,7 +51,7 @@ export function HppHistoryView({ rows }: { rows: HppHistoryItem[] }) {
           r.productCode.toLowerCase().includes(needle) ||
           (r.note ?? "").toLowerCase().includes(needle),
       );
-  }, [rows, productFilter, q]);
+  }, [rows, productFilter, q, from, to]);
 
   const columns: DataTableColumn<HppHistoryItem>[] = [
     {
@@ -141,15 +146,27 @@ export function HppHistoryView({ rows }: { rows: HppHistoryItem[] }) {
       keyOf={(r) => r.id}
       searchable={{ placeholder: "Cari produk/catatan…", value: q, onChange: setQ }}
       filters={
-        <div className="w-full sm:w-64">
-          <Select
-            value={productFilter}
-            onChange={(e) => setProductFilter(e.target.value)}
-            options={productOptions}
-            placeholder="Semua produk"
-            aria-label="Filter produk"
+        <>
+          <DateRangeFilter
+            from={from}
+            to={to}
+            onFromChange={setFrom}
+            onToChange={setTo}
+            onClear={() => {
+              setFrom("");
+              setTo("");
+            }}
           />
-        </div>
+          <div className="w-full sm:w-64">
+            <Select
+              value={productFilter}
+              onChange={(e) => setProductFilter(e.target.value)}
+              options={productOptions}
+              placeholder="Semua produk"
+              aria-label="Filter produk"
+            />
+          </div>
+        </>
       }
       emptyTitle="Belum ada riwayat HPP"
       emptyDescription="Riwayat muncul setelah komponen biaya atau HPP produk disimpan."

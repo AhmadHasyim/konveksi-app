@@ -2,31 +2,34 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { ExportButtons } from "@/components/shared/export-buttons";
 import { formatDate } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
-import type { Holding, SelisihRow } from "@/features/produksi/queries";
+import type { Holding, SelisihRow, SizeSelisihRow, SelisihStage } from "@/features/produksi/queries";
 
-type StageFilter = "all" | "SEWIST" | "BUTTONING";
+type StageFilter = "all" | SelisihStage;
 
 const STAGE_TABS: { key: StageFilter; label: string }[] = [
   { key: "all", label: "Semua" },
+  { key: "CUTTING", label: "Cutting" },
   { key: "SEWIST", label: "Penjahit" },
   { key: "BUTTONING", label: "Kancing" },
 ];
 
-const stageLabel = (s: "SEWIST" | "BUTTONING") => (s === "BUTTONING" ? "Kancing" : "Penjahit");
+const stageLabel = (s: SelisihStage) =>
+  s === "CUTTING" ? "Cutting" : s === "BUTTONING" ? "Kancing" : "Penjahit";
 
-function StageBadge({ stage }: { stage: "SEWIST" | "BUTTONING" }) {
+function StageBadge({ stage }: { stage: SelisihStage }) {
   return (
     <span
       className={
         stage === "BUTTONING"
           ? "rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700"
-          : "rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700"
+          : stage === "CUTTING"
+            ? "rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700"
+            : "rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700"
       }
     >
       {stageLabel(stage)}
@@ -41,20 +44,20 @@ function StageBadge({ stage }: { stage: "SEWIST" | "BUTTONING" }) {
 export function SelisihView({
   perSewist,
   rows,
-  totalGiven,
-  totalSetor,
-  totalSelisih,
+  perSize,
 }: {
   perSewist: Holding[];
   rows: SelisihRow[];
-  totalGiven: number;
-  totalSetor: number;
-  totalSelisih: number;
+  perSize: SizeSelisihRow[];
+  totalGiven?: number;
+  totalSetor?: number;
+  totalSelisih?: number;
 }) {
   const [q, setQ] = useState("");
   const [stage, setStage] = useState<StageFilter>("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [sizeQ, setSizeQ] = useState("");
 
   const byStage = useMemo(
     () => (stage === "all" ? null : stage),
@@ -169,6 +172,38 @@ export function SelisihView({
     r.delta ?? "belum disetor",
   ]);
 
+  const sizeFiltered = useMemo(() => {
+    const needle = sizeQ.trim().toLowerCase();
+    return perSize.filter(
+      (r) =>
+        !needle ||
+        r.productName.toLowerCase().includes(needle) ||
+        r.colorName.toLowerCase().includes(needle) ||
+        r.sizeLabel.toLowerCase().includes(needle),
+    );
+  }, [perSize, sizeQ]);
+
+  const sizeColumns: DataTableColumn<SizeSelisihRow>[] = [
+    { key: "product", header: "Produk", render: (r) => <span className="font-medium text-slate-900">{r.productName}</span> },
+    { key: "color", header: "Warna", render: (r) => <span className="text-slate-600">{r.colorName}</span> },
+    { key: "size", header: "Ukuran", render: (r) => <span className="font-semibold text-slate-800">{r.sizeLabel}</span> },
+    { key: "cutting", header: "Dipotong (cutting)", className: "text-right tabular-nums", render: (r) => r.cutting },
+    { key: "dijahit", header: "Diambil Jahit", className: "text-right tabular-nums", render: (r) => r.dijahit },
+    {
+      key: "selisih",
+      header: "Selisih",
+      className: "text-right font-semibold tabular-nums",
+      render: (r) =>
+        r.selisih > 0 ? (
+          <span className="text-amber-600">{r.selisih}</span>
+        ) : r.selisih === 0 ? (
+          <span className="text-emerald-600">0</span>
+        ) : (
+          <span className="text-red-600">{r.selisih}</span>
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -240,6 +275,21 @@ export function SelisihView({
         }
         emptyTitle="Tidak ada transaksi"
         emptyDescription="Ubah kata kunci pencarian."
+      />
+
+      <DataTable
+        title="Selisih per Ukuran (Cutting vs Jahit)"
+        description="Potongan per ukuran vs yang diambil penjahit — selisih > 0 berarti belum semua potongan diambil."
+        columns={sizeColumns}
+        rows={sizeFiltered}
+        keyOf={(r) => r.key}
+        searchable={{
+          placeholder: "Cari produk / warna / ukuran…",
+          value: sizeQ,
+          onChange: setSizeQ,
+        }}
+        emptyTitle="Belum ada data cutting"
+        emptyDescription="Batch cutting akan muncul di sini beserta selisih per ukuran."
       />
     </div>
   );

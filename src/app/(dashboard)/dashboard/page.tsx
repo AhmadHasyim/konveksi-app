@@ -47,7 +47,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const showFinance = hasPermission(user, P.PROFIT_VIEW);
   const modules = filterMenu(MENU_ITEMS, user.permissions).filter((m) => m.href !== "/dashboard");
 
-  const [agg, orderCount, shippedCount, liveCount, statusGroups, lowStock, recent, rangeOrders] =
+  const [agg, orderCount, shippedCount, liveCount, statusGroups, lowStock, recent, rangeOrders, rangeSales] =
     await Promise.all([
       financeAgg(period),
       prisma.salesOrder.count({ where: dateWhere(start, end) }),
@@ -75,13 +75,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         where: { ...dateWhere(start, end), status: { in: ["SHIPPED", "COMPLETED"] } },
         select: { date: true, totalAmount: true },
       }),
+      prisma.saleTransaction.findMany({
+        where: { ...dateWhere(start, end), status: "COMPLETED" },
+        select: { date: true, items: { select: { subtotal: true, unitPrice: true, qty: true } } },
+      }),
     ]);
 
-  // Omzet per hari utk chart (maks 31 bar)
+  // Omzet per hari utk chart (maks 31 bar) — order terkirim + transaksi penjualan
   const daily = new Map<string, number>();
   for (const o of rangeOrders) {
     const key = o.date.toISOString().slice(0, 10);
     daily.set(key, (daily.get(key) ?? 0) + o.totalAmount);
+  }
+  for (const s of rangeSales) {
+    const key = s.date.toISOString().slice(0, 10);
+    const amount = s.items.reduce((a, i) => a + (i.unitPrice > 0 ? i.subtotal : i.unitPrice * i.qty), 0);
+    daily.set(key, (daily.get(key) ?? 0) + amount);
   }
   const dailyBars = [...daily.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-31);
   const maxBar = Math.max(1, ...dailyBars.map(([, v]) => v));
@@ -127,7 +136,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Card className="rounded-xl py-0 lg:col-span-2">
           <CardHeader className="p-5 pb-2">
             <CardTitle className="text-base font-semibold text-slate-900">Omzet Harian</CardTitle>
-            <CardDescription>Order terkirim per hari — periode aktif.</CardDescription>
+            <CardDescription>Order terkirim + transaksi penjualan — periode aktif.</CardDescription>
           </CardHeader>
           <CardContent className="p-5 pt-2">
             {dailyBars.length === 0 ? (
