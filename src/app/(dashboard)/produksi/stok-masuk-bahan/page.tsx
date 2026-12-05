@@ -16,7 +16,7 @@ export default async function StokMasukBahanPage() {
     <PageContainer>
       <PageHeader
         title="Stok Masuk Bahan"
-        description="Pembelian bahan dari supplier — setiap transaksi menambah stok bahan (per warna) beserta historinya."
+        description="Pembelian bahan dari supplier — setiap transaksi menambah stok bahan (per warna) dan otomatis mencatat kas keluar di menu Kas."
       />
       <StokMasukView
         rows={data.rows}
@@ -24,6 +24,7 @@ export default async function StokMasukBahanPage() {
         fabrics={data.fabrics}
         colors={data.colors}
         stocks={data.stocks}
+        entities={data.entities}
       />
     </PageContainer>
   );

@@ -50,6 +50,7 @@ export interface HasilRow {
   surplus: number | null; // cutting — "lebih size S"
   setorQty: number | null; // jahit — jumlah pcs disetor
   setorDate: string | null; // jahit — tanggal setor
+  setorNote: string | null; // jahit — keterangan saat setor
   suratJalan: string | null; // jahit — no. surat jalan
   note: string | null;
   items: HasilItem[]; // rincian qty per ukuran
@@ -208,6 +209,11 @@ function GrantCard({
           </>
         )}
         {row.note ? <span>· {row.note}</span> : null}
+        {row.setorNote ? (
+          <span className="text-slate-500">
+            · Setor: <strong className="font-medium text-slate-600">{row.setorNote}</strong>
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -433,7 +439,7 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
     note: "",
   });
   const [items, setItems] = useState<Record<string, string>>({});
-  const [setor, setSetor] = useState({ id: "", given: 0, setorQty: "", setorDate: today() });
+  const [setor, setSetor] = useState({ id: "", given: 0, setorQty: "", setorDate: today(), setorNote: "" });
 
   /** Stok bahan untuk warna yang dipilih (guard cutting: bahan harus ada). */
   const colorStocks = useMemo(
@@ -586,7 +592,7 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
     setFieldErrors({});
     setF({ date: today(), stage: "SEWIST", teamId: "", productId: "", colorId: "", sewistId: "", cuttingId: "", suratJalan: "", roll: "0", surplus: "0", note: "" });
     setItems({});
-    setSetor({ id: "", given: 0, setorQty: "", setorDate: today() });
+    setSetor({ id: "", given: 0, setorQty: "", setorDate: today(), setorNote: "" });
   };
   const open = (m: Exclude<Mode, null>) => {
     reset();
@@ -604,7 +610,7 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
 
   const startSetor = (row: HasilRow) => {
     reset();
-    setSetor({ id: row.id.replace(/^S-/, ""), given: row.qty, setorQty: String(row.qty), setorDate: today() });
+    setSetor({ id: row.id.replace(/^S-/, ""), given: row.qty, setorQty: String(row.qty), setorDate: today(), setorNote: "" });
     setMode("setor");
   };
 
@@ -678,6 +684,7 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
         id: setor.id,
         setorQty: Number(setor.setorQty) || 0,
         setorDate: setor.setorDate,
+        setorNote: setor.setorNote,
       });
       if (res.success) {
         toast.success(res.message ?? "Tersimpan.");
@@ -1109,6 +1116,18 @@ export function HasilView({ rows, ops }: { rows: HasilRow[]; ops: OpsData }) {
             </FormField>
             <FormField label="Tanggal setor" required error={fieldErrors.setorDate?.[0]}>
               <Input type="date" value={setor.setorDate} onChange={(e) => setSetor({ ...setor, setorDate: e.target.value })} />
+            </FormField>
+            <FormField
+              label="Keterangan setor"
+              hint="Opsional — mis. rincian reject/rusak atau catatan lain."
+              className="sm:col-span-2"
+            >
+              <Input
+                value={setor.setorNote}
+                onChange={(e) => setSetor({ ...setor, setorNote: e.target.value })}
+                placeholder="Mis. 3 reject, 1 rusak"
+                maxLength={255}
+              />
             </FormField>
           </div>
           <div className="flex justify-end gap-2 pt-1">

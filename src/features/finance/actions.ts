@@ -8,6 +8,7 @@ import { requirePermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit/log";
 import { ok, fail, GENERIC_ERROR_MESSAGE, type ActionResponse } from "@/types/response";
 import { recalculateProductHpp, recordManualHppSnapshot } from "./hpp";
+import { breakdownFrom } from "./hpp-shared";
 
 const hppSchema = z.object({
   productId: z.string().min(1),
@@ -31,6 +32,7 @@ const HPP_PATHS = [
   "/owner/hpp/komponen",
   "/owner/hpp/simulasi",
   "/owner/hpp/riwayat",
+  "/owner/hpp/bulanan",
   "/owner/keuntungan",
   "/owner/margin",
   "/owner/laporan-keuangan",
@@ -218,6 +220,112 @@ export async function deleteHppComponent(
     return ok({ id }, "Komponen dihapus & HPP dihitung ulang.");
   } catch (err) {
     console.error("[finance:deleteHppComponent]", err);
+    return fail("GENERIC", GENERIC_ERROR_MESSAGE);
+  }
+}
+
+const closeHppSchema = z.object({
+  year: z.number().int().min(2020).max(2100),
+  month: z.number().int().min(1).max(12),
+});
+
+const MONTH_NAMES = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+/**
+ * Tutup HPP bulanan: simpan snapshot HPP setiap produk aktif pada periode terpilih.
+ * Snapshot bisa ditutup ulang (upsert) — nilai bulan lalu tetap tersimpan terpisah.
+ */
+export async function closeHppPeriod(
+  input: unknown,
+): Promise<ActionResponse<{ count: number; periodLabel: string }>> {
+  const parsed = closeHppSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(
+      "VALIDATION_ERROR",
+      "Periode tidak valid.",
+      parsed.error.flatten().fieldErrors as Record<string, string[]>,
+    );
+  }
+
+  const { year, month } = parsed.data;
+  const periodLabel = `${MONTH_NAMES[month - 1]} ${year}`;
+  try {
+    const user = await requirePermission(P.HPP_MANAGE);
+
+    const products = await prisma.product.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        hpp: true,
+        basePrice: true,
+        hppComponents: { select: { type: true, total: true } },
+      },
+    });
+
+    let count = 0;
+    await prisma.$transaction(async (tx) => {
+      for (const product of products) {
+        const breakdown = breakdownFrom(product.hppComponents);
+        const totalHpp = breakdown.componentCount > 0 ? breakdown.totalHpp : product.hpp;
+        if (totalHpp === null) continue;
+
+        await tx.hppSnapshot.upsert({
+          where: {
+            productId_periodYear_periodMonth: {
+              productId: product.id,
+              periodYear: year,
+              periodMonth: month,
+            },
+          },
+          create: {
+            productId: product.id,
+            periodYear: year,
+            periodMonth: month,
+            materialCost: breakdown.materialCost,
+            laborCost: breakdown.laborCost,
+            overheadCost: breakdown.overheadCost,
+            otherCost: breakdown.otherCost,
+            totalHpp,
+            basePrice: product.basePrice,
+            note: `Tutup HPP ${periodLabel}`,
+            closedBy: user.id,
+          },
+          update: {
+            materialCost: breakdown.materialCost,
+            laborCost: breakdown.laborCost,
+            overheadCost: breakdown.overheadCost,
+            otherCost: breakdown.otherCost,
+            totalHpp,
+            basePrice: product.basePrice,
+            note: `Tutup HPP ${periodLabel} (diperbarui)`,
+            closedBy: user.id,
+            closedAt: new Date(),
+          },
+        });
+        count += 1;
+      }
+    });
+
+    await logAudit({
+      userId: user.id,
+      action: "HPP",
+      module: "finance",
+      recordId: `${year}-${String(month).padStart(2, "0")}`,
+      after: { jenis: "TUTUP_HPP_BULANAN", count, periodLabel },
+    });
+
+    revalidateHppPaths();
+    return ok(
+      { count, periodLabel },
+      count > 0
+        ? `Snapshot HPP ${periodLabel} tersimpan untuk ${count} produk.`
+        : `Tidak ada produk dengan HPP pada ${periodLabel}.`,
+    );
+  } catch (err) {
+    console.error("[finance:closeHppPeriod]", err);
     return fail("GENERIC", GENERIC_ERROR_MESSAGE);
   }
 }

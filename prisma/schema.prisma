@@ -134,6 +134,13 @@ enum SewingStage {
   BUTTONING // tahap pemasangan kancing
 }
 
+/// Tahap upah borongan - cutting, penjahit, dan kancing (tarif per pcs).
+enum WageStage {
+  CUTTING
+  SEWIST
+  BUTTONING
+}
+
 enum SalesChannel {
   SHOPEE
   TIKTOK
@@ -208,6 +215,7 @@ model Entity {
 
   cashTransactions CashTransaction[]
   salesOrders       SalesOrder[]
+  materialPurchases MaterialPurchase[]
 
   @@map("entities")
 }
@@ -234,6 +242,8 @@ model Product {
   saleItems      SaleTransactionItem[]
   hppComponents  HppComponent[]
   hppHistories   HppHistory[]
+  hppSnapshots   HppSnapshot[]
+  wageRates      WageRate[]
   sellerSales    SellerSale[]
 
   @@map("products")
@@ -277,6 +287,7 @@ model Size {
   sewingItems  SewingItem[]
   orderItems   SalesOrderItem[]
   saleItems    SaleTransactionItem[]
+  wageRates    WageRate[]
 
   @@map("sizes")
 }
@@ -416,6 +427,7 @@ model MaterialUsage {
 }
 
 /// Pembelian bahan ke supplier (dari alur kas "Beli Puring ...").
+/// Pembelian tunai: saat disimpan otomatis membuat satu CashTransaction OUT.
 model MaterialPurchase {
   id         String   @id @default(cuid())
   date       DateTime
@@ -426,11 +438,15 @@ model MaterialPurchase {
   unitPrice  Int      @default(0)
   total      Int      @default(0)
   note       String?
+  entityId   String? // entitas pemilik kas yang keluar
+  cashTransactionId String? @unique // jejak ke kas keluar otomatis
   createdAt  DateTime @default(now())
 
   supplier Supplier @relation(fields: [supplierId], references: [id])
   fabric   Fabric   @relation(fields: [fabricId], references: [id])
   color    Color    @relation(fields: [colorId], references: [id])
+  entity   Entity?  @relation(fields: [entityId], references: [id])
+  cashTransaction CashTransaction? @relation(fields: [cashTransactionId], references: [id])
 
   @@index([date])
   @@map("material_purchases")
@@ -486,6 +502,7 @@ model Sewing {
   suratJalan String?
   setorDate  DateTime?
   setorQty   Int? // jumlah pcs disetor
+  setorNote  String? // keterangan saat setor
   note       String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -511,6 +528,26 @@ model SewingItem {
 
   @@id([sewingId, sizeId])
   @@map("sewing_items")
+}
+
+/// Tarif upah borongan per produk + ukuran + tahap (cutting/penjahit/kancing).
+/// Dipakai payroll: upah = qty x ratePerPcs.
+model WageRate {
+  id         String    @id @default(cuid())
+  productId  String
+  sizeId     String
+  stage      WageStage
+  ratePerPcs Int       @default(0) // Rupiah per pcs
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  size    Size    @relation(fields: [sizeId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, sizeId, stage])
+  @@index([productId, stage])
+  @@map("wage_rates")
 }
 
 // ---------------------------------------------------------------------------
@@ -902,6 +939,7 @@ model Payroll {
   transport  Int           @default(0)
   overtime   Int           @default(0)
   bonus      Int           @default(0)
+  pieceRate  Int           @default(0) // upah borongan (dari qty produksi)
   deduction  Int           @default(0) // potongan (ijin/alfa, dll)
   total      Int           @default(0) // Σ — dihitung aplikasi
   status     PayrollStatus @default(DRAFT)
@@ -931,10 +969,14 @@ model CashTransaction {
   type        CashFlowType
   category    CashCategory  @default(OTHER)
   amount      Int // Rupiah, selalu positif
+  refType     String? // MATERIAL_PURCHASE | PAYROLL | ...
+  refId       String? // id sumber (jejak entri otomatis)
+  source      String        @default("MANUAL") // MANUAL | AUTO
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   entity Entity @relation(fields: [entityId], references: [id])
+  materialPurchase MaterialPurchase?
 
   @@index([entityId, date])
   @@map("cash_transactions")
@@ -983,6 +1025,30 @@ model HppHistory {
   @@index([productId, createdAt])
   @@index([createdAt])
   @@map("hpp_histories")
+}
+
+/// Snapshot HPP per produk per BULAN (hasil "Tutup HPP Bulan Ini").
+/// Angka bulan yang sudah ditutup tidak berubah walau harga bahan naik.
+model HppSnapshot {
+  id            String   @id @default(cuid())
+  productId     String
+  periodYear    Int
+  periodMonth   Int // 1-12
+  materialCost  Int      @default(0)
+  laborCost     Int      @default(0)
+  overheadCost  Int      @default(0)
+  otherCost     Int      @default(0)
+  totalHpp      Int      @default(0)
+  basePrice     Int      @default(0)
+  note          String?
+  closedBy      String?
+  closedAt      DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, periodYear, periodMonth])
+  @@index([periodYear, periodMonth])
+  @@map("hpp_snapshots")
 }
 
 // =============================================================================

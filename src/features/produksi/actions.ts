@@ -96,15 +96,16 @@ const purchaseSchema = z.object({
   supplierId: z.string().min(1, "Supplier wajib dipilih"),
   fabricId: z.string().min(1, "Bahan wajib dipilih"),
   colorId: z.string().min(1, "Warna wajib dipilih"),
+  entityId: z.string().min(1, "Entitas kas wajib dipilih"),
   qty: z.number().min(0.01, "Jumlah harus lebih dari 0").max(1_000_000),
   unitPrice: z.number().int().min(0).max(1_000_000_000),
   note: z.string().trim().max(255).optional().default(""),
 });
 
 /**
- * Catat stok masuk bahan: tulis MaterialPurchase + tambah FabricStock
- * (upsert — baris stok warna bisa belum ada). Transaksi sekali jalan,
- * harga total dihitung server (qty × harga satuan).
+ * Catat stok masuk bahan: tulis MaterialPurchase + tambah FabricStock,
+ * lalu otomatis catat kas keluar (CashTransaction OUT / MATERIAL) karena
+ * pembelian supplier dibayar tunai. Semua dalam satu transaksi.
  */
 export async function createMaterialPurchase(
   input: unknown,
@@ -123,30 +124,71 @@ export async function createMaterialPurchase(
     const total = Math.round(qty * data.unitPrice);
 
     const id = await prisma.$transaction(async (tx) => {
+      const [supplier, fabric, color, entity] = await Promise.all([
+        tx.supplier.findUnique({ where: { id: data.supplierId }, select: { name: true } }),
+        tx.fabric.findUnique({ where: { id: data.fabricId }, select: { code: true, name: true } }),
+        tx.color.findUnique({ where: { id: data.colorId }, select: { name: true } }),
+        tx.entity.findUnique({ where: { id: data.entityId }, select: { id: true } }),
+      ]);
+      if (!supplier || !fabric || !color) throw new Error("REF_INVALID");
+      if (!entity) throw new Error("ENTITY_INVALID");
+
       const purchase = await tx.materialPurchase.create({
         data: {
           date,
           supplierId: data.supplierId,
           fabricId: data.fabricId,
           colorId: data.colorId,
+          entityId: data.entityId,
           qty,
           unitPrice: data.unitPrice,
           total,
           note: data.note || null,
         },
       });
+
       await tx.fabricStock.upsert({
         where: { fabricId_colorId: { fabricId: data.fabricId, colorId: data.colorId } },
         create: { fabricId: data.fabricId, colorId: data.colorId, qty },
         update: { qty: { increment: qty } },
       });
+
+      if (total > 0) {
+        const cash = await tx.cashTransaction.create({
+          data: {
+            entityId: data.entityId,
+            date,
+            description: `Pembelian ${fabric.name} ${color.name} - ${supplier.name}`,
+            type: "OUT",
+            category: "MATERIAL",
+            amount: total,
+            receiptNo: data.note || null,
+            refType: "MATERIAL_PURCHASE",
+            refId: purchase.id,
+            source: "AUTO",
+          },
+        });
+        await tx.materialPurchase.update({
+          where: { id: purchase.id },
+          data: { cashTransactionId: cash.id },
+        });
+      }
+
       return purchase.id;
     });
 
     revalidatePath("/produksi/stok-masuk-bahan");
-    return ok({ id }, "Stok masuk tercatat.");
+    revalidatePath("/owner/kas");
+    revalidatePath("/owner/laporan-keuangan");
+    return ok({ id }, "Stok masuk tercatat + kas keluar otomatis.");
   } catch (error) {
     console.error("[produksi/createMaterialPurchase]", error);
+    if (error instanceof Error && error.message === "ENTITY_INVALID") {
+      return fail("VALIDATION", "Entitas kas tidak valid.", { entityId: ["Pilih entitas yang valid."] });
+    }
+    if (error instanceof Error && error.message === "REF_INVALID") {
+      return fail("VALIDATION", "Supplier/bahan/warna tidak ditemukan.");
+    }
     return fail("SERVER_ERROR", "Gagal menyimpan stok masuk. Coba lagi.");
   }
 }
@@ -415,6 +457,7 @@ const setorSchema = z.object({
   id: z.string().min(1),
   setorQty: z.number().int().min(0).max(99_999),
   setorDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal setor wajib diisi"),
+  setorNote: z.string().trim().max(255).optional().default(""),
 });
 
 /**
@@ -428,7 +471,7 @@ export async function setorSewing(input: unknown): Promise<ActionResponse<{ masu
     const userId = await resolveUserId(user.id);
     const v = setorSchema.safeParse(input);
     if (!v.success) return fail("VALIDATION", "Input setor tidak valid.", fieldErrors(v.error));
-    const { id, setorQty, setorDate } = v.data;
+    const { id, setorQty, setorDate, setorNote } = v.data;
 
     const result = await prisma.$transaction(async (tx) => {
       const sewing = await tx.sewing.findUnique({
@@ -451,7 +494,7 @@ export async function setorSewing(input: unknown): Promise<ActionResponse<{ masu
 
       await tx.sewing.update({
         where: { id },
-        data: { setorQty, setorDate: new Date(`${setorDate}T00:00:00`) },
+        data: { setorQty, setorDate: new Date(`${setorDate}T00:00:00`), setorNote: setorNote || null },
       });
 
       let masuk = 0;

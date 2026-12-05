@@ -6,13 +6,14 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
+import { ExportButtons } from "@/components/shared/export-buttons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { CurrencyInput, FormField } from "@/features/master/components/field";
-import { createCashTx, deleteCashTx } from "@/features/finance/cash/actions";
+import { createCashTx, deleteCashTx, updateCashTx } from "@/features/finance/cash/actions";
 import type { CashEntity, CashRow } from "@/features/finance/cash/queries";
 import { formatCurrency, formatDate } from "@/lib/utils/format";
 
@@ -49,8 +50,11 @@ export function CashView({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [typeF, setTypeF] = useState<"all" | "IN" | "OUT">("all");
+  const [categoryF, setCategoryF] = useState("");
+  const [entityF, setEntityF] = useState("");
 
   const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const [fDate, setFDate] = useState(today());
@@ -65,6 +69,8 @@ export function CashView({
     const needle = q.trim().toLowerCase();
     return rows
       .filter((r) => (typeF === "all" ? true : r.type === typeF))
+      .filter((r) => (categoryF ? r.category === categoryF : true))
+      .filter((r) => (entityF ? r.entityId === entityF : true))
       .filter((r) => (from ? r.date >= from : true))
       .filter((r) => (to ? r.date <= to : true))
       .filter(
@@ -75,7 +81,7 @@ export function CashView({
           (r.receiptNo ?? "").toLowerCase().includes(needle) ||
           (CATEGORY_LABEL[r.category] ?? r.category).toLowerCase().includes(needle),
       );
-  }, [rows, q, from, to, typeF]);
+  }, [rows, q, from, to, typeF, categoryF, entityF]);
 
   const totals = useMemo(() => {
     let inn = 0;
@@ -88,6 +94,7 @@ export function CashView({
   }, [filtered]);
 
   const resetForm = () => {
+    setEditId(null);
     setFDate(today());
     setFType("IN");
     setFCat("OTHER");
@@ -95,6 +102,23 @@ export function CashView({
     setFDesc("");
     setFReceipt("");
     setFEntity(entities[0]?.id ?? "");
+  };
+
+  const openCreate = () => {
+    resetForm();
+    setOpen(true);
+  };
+
+  const openEdit = (row: CashRow) => {
+    setEditId(row.id);
+    setFDate(row.date);
+    setFType(row.type);
+    setFCat(row.category);
+    setFAmount(row.amount);
+    setFDesc(row.description);
+    setFReceipt(row.receiptNo ?? "");
+    setFEntity(row.entityId);
+    setOpen(true);
   };
 
   const submit = () => {
@@ -111,7 +135,7 @@ export function CashView({
       return;
     }
     startTransition(async () => {
-      const res = await createCashTx({
+      const payload = {
         date: fDate,
         type: fType,
         category: fCat as CashCategory,
@@ -119,7 +143,10 @@ export function CashView({
         description: fDesc.trim(),
         receiptNo: fReceipt.trim(),
         entityId: fEntity,
-      });
+      };
+      const res = editId
+        ? await updateCashTx({ id: editId, ...payload })
+        : await createCashTx(payload);
       if (res.success) {
         toast.success(res.message ?? "Tersimpan.");
         setOpen(false);
@@ -165,7 +192,14 @@ export function CashView({
       header: "Keterangan",
       render: (r) => (
         <div className="min-w-0">
-          <span className="block truncate font-medium text-slate-800">{r.description}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="block truncate font-medium text-slate-800">{r.description}</span>
+            {r.source === "AUTO" ? (
+              <StatusBadge tone="info" dot={false}>
+                Otomatis
+              </StatusBadge>
+            ) : null}
+          </div>
           {r.receiptNo ? (
             <span className="block text-xs text-slate-400">Kwitansi: {r.receiptNo}</span>
           ) : null}
@@ -191,9 +225,26 @@ export function CashView({
             key: "aksi",
             header: "Aksi",
             render: (r: CashRow) => (
-              <Button variant="ghost" size="sm" onClick={() => remove(r)} disabled={pending}>
-                Hapus
-              </Button>
+              <div className="flex justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openEdit(r)}
+                  disabled={pending || r.source === "AUTO"}
+                  title={r.source === "AUTO" ? "Entri otomatis — koreksi lewat pembelian" : undefined}
+                >
+                  Ubah
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-500 hover:text-red-600"
+                  onClick={() => remove(r)}
+                  disabled={pending}
+                >
+                  Hapus
+                </Button>
+              </div>
             ),
           } satisfies DataTableColumn<CashRow>,
         ]
@@ -265,8 +316,36 @@ export function CashView({
                 setTo("");
               }}
             />
+            <Select
+              value={categoryF}
+              onChange={(e) => setCategoryF(e.target.value)}
+              options={CATEGORY_OPTIONS}
+              placeholder="Semua kategori"
+              className="w-40"
+              aria-label="Filter kategori"
+            />
+            <Select
+              value={entityF}
+              onChange={(e) => setEntityF(e.target.value)}
+              options={entities.map((en) => ({ value: en.id, label: en.name }))}
+              placeholder="Semua entitas"
+              className="w-44"
+              aria-label="Filter entitas"
+            />
+            <ExportButtons
+              filename="transaksi-kas"
+              headers={["Tanggal", "Jenis", "Kategori", "Keterangan", "Entitas", "Nominal"]}
+              rows={filtered.map((r) => [
+                r.date,
+                r.type === "IN" ? "Masuk" : "Keluar",
+                CATEGORY_LABEL[r.category] ?? r.category,
+                r.description,
+                r.entityName,
+                r.amount,
+              ])}
+            />
             {canManage ? (
-              <Button size="sm" onClick={() => setOpen(true)}>
+              <Button size="sm" onClick={openCreate}>
                 <Banknote className="mr-1.5 size-3.5" aria-hidden />
                 Catat transaksi
               </Button>
@@ -279,13 +358,23 @@ export function CashView({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
-        title="Catat Transaksi Kas"
+        onClose={() => {
+          setOpen(false);
+          resetForm();
+        }}
+        title={editId ? "Ubah Transaksi Kas" : "Catat Transaksi Kas"}
         description="Nominal selalu positif — arah ditentukan jenis masuk/keluar."
         className="max-w-lg"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setOpen(false);
+                resetForm();
+              }}
+              disabled={pending}
+            >
               Batal
             </Button>
             <Button onClick={submit} disabled={pending}>

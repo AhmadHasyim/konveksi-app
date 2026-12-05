@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Route,
   Scale,
+  Scissors,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -210,6 +211,13 @@ export const MENU_ITEMS: MenuItem[] = [
     permission: PERMISSION_CODES.PRODUCTION_VIEW,
     group: "PRODUKSI",
   },
+  {
+    title: "Laporan Produksi",
+    href: "/laporan/produksi",
+    icon: BarChart3,
+    permission: PERMISSION_CODES.PRODUCTION_VIEW,
+    group: "PRODUKSI",
+  },
   // ── PENJUALAN ──
   {
     title: "Transaksi Penjualan",
@@ -298,6 +306,13 @@ export const MENU_ITEMS: MenuItem[] = [
     permission: PERMISSION_CODES.PAYROLL_VIEW,
     group: "KARYAWAN",
   },
+  {
+    title: "Tarif & Upah Borongan",
+    href: "/hr/upah",
+    icon: Scissors,
+    permission: PERMISSION_CODES.PAYROLL_VIEW,
+    group: "KARYAWAN",
+  },
   // ── OWNER / FINANCIAL (hanya user dgn permission finansial — OWNER) ──
   {
     title: "HPP",
@@ -328,6 +343,12 @@ export const MENU_ITEMS: MenuItem[] = [
         title: "Riwayat HPP",
         href: "/owner/hpp/riwayat",
         icon: History,
+        permission: PERMISSION_CODES.HPP_VIEW,
+      },
+      {
+        title: "HPP Bulanan",
+        href: "/owner/hpp/bulanan",
+        icon: Calculator,
         permission: PERMISSION_CODES.HPP_VIEW,
       },
     ],

@@ -48,11 +48,12 @@ const payrollSchema = z
     transport: z.number().int().min(0).max(2_000_000_000),
     overtime: z.number().int().min(0).max(2_000_000_000),
     bonus: z.number().int().min(0).max(2_000_000_000),
+    pieceRate: z.number().int().min(0).max(2_000_000_000),
     deduction: z.number().int().min(0).max(2_000_000_000),
     status: z.enum(["DRAFT", "PAID"]),
     note: z.string().trim().max(255).optional().default(""),
   })
-  .refine((d) => d.basePay + d.transport + d.overtime + d.bonus - d.deduction >= 0, {
+  .refine((d) => d.basePay + d.transport + d.overtime + d.bonus + d.pieceRate - d.deduction >= 0, {
     message: "Potongan melebihi total penerimaan",
     path: ["deduction"],
   });
@@ -217,7 +218,7 @@ export async function savePayroll(input: unknown): Promise<ActionResponse<{ id: 
     }
 
     // total dihitung ulang di server — angka yang dikirim client tidak dipercaya.
-    const total = data.basePay + data.transport + data.overtime + data.bonus - data.deduction;
+    const total = data.basePay + data.transport + data.overtime + data.bonus + data.pieceRate - data.deduction;
     const payload = {
       employeeId: data.employeeId,
       year: data.year,
@@ -226,6 +227,7 @@ export async function savePayroll(input: unknown): Promise<ActionResponse<{ id: 
       transport: data.transport,
       overtime: data.overtime,
       bonus: data.bonus,
+      pieceRate: data.pieceRate,
       deduction: data.deduction,
       total,
       status: data.status,

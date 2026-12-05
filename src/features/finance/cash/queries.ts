@@ -8,7 +8,11 @@ export interface CashRow {
   amount: number;
   description: string;
   receiptNo: string | null;
+  entityId: string;
   entityName: string;
+  source: string; // MANUAL | AUTO
+  refType: string | null;
+  refId: string | null;
 }
 
 export interface CashEntity {
@@ -29,6 +33,10 @@ export async function getCashRows() {
       amount: true,
       description: true,
       receiptNo: true,
+      entityId: true,
+      source: true,
+      refType: true,
+      refId: true,
       entity: { select: { name: true } },
     },
   });
@@ -40,7 +48,11 @@ export async function getCashRows() {
     amount: r.amount,
     description: r.description,
     receiptNo: r.receiptNo,
+    entityId: r.entityId,
     entityName: r.entity.name,
+    source: r.source,
+    refType: r.refType,
+    refId: r.refId,
   })) satisfies CashRow[];
 }
 

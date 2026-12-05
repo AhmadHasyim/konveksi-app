@@ -395,7 +395,7 @@ export const MODULES: ModuleGuide[] = [
       "Periksa total pcs cutting (jumlah semua ukuran) sebelum simpan.",
       "Catat Pengambilan tahap Penjahit: pilih batch cutting yang benar, penjahit, lalu qty per ukuran.",
       "Tahap Kancing: pengambilan mengurangi stok gudang dulu — pastikan stok warna+ukuran ada.",
-      "Setor: klik Setor pada baris, isi qty disetor dan tanggal. Selisih = diberikan − disetor.",
+      "Setor: klik Setor pada baris, isi qty disetor, tanggal, dan Keterangan setor bila ada (mis. 3 reject). Selisih = diberikan − disetor.",
       "Buka Histori pada baris untuk memastikan mutasi stok batch tercatat.",
     ],
     check: "Sisa potongan berkurang, satu baris hanya disetor sekali, dan stok barang jadi naik sesuai setoran.",
@@ -430,11 +430,12 @@ export const MODULES: ModuleGuide[] = [
     who: "Gudang / Admin",
     steps: [
       "Klik Tambah → pilih tanggal terima, supplier, bahan, dan warna.",
+      "Pilih Entitas Kas — pembelian tunai otomatis dicatat sebagai kas keluar.",
       "Isi qty sesuai nota/surat jalan (desimal boleh, mis. 12,5 meter).",
       "Isi harga SATUAN; total dihitung server (qty × harga).",
-      "Simpan, lalu cek saldo bahan di Monitoring Stok.",
+      "Simpan, lalu cek saldo bahan di Monitoring Stok dan mutasi kas di menu Kas.",
     ],
-    check: "Stok bahan warna itu bertambah dan riwayat pembelian tersimpan.",
+    check: "Stok bahan warna itu bertambah, riwayat pembelian tersimpan, dan kas keluar muncul di menu Kas.",
     example:
       "Beli 12,5 meter @ Rp85.000 → total Rp1.062.500. Isi qty 12,5 dan harga satuan 85.000 (bukan total).",
     beforeSave: [
@@ -477,6 +478,27 @@ export const MODULES: ModuleGuide[] = [
       { wrong: "Menyimpulkan kerugian padahal barang belum disetor.", right: "Cocokkan dulu dengan status setor di Hasil Produksi." },
       { wrong: "Membandingkan penjahit pada periode tanggal berbeda.", right: "Gunakan rentang tanggal yang sama." },
       { wrong: "Menegur operator hanya dari angka selisih.", right: "Periksa dulu batch, ukuran, dan riwayat mutasi stoknya." },
+    ],
+  },
+
+  {
+    id: "laporan-produksi",
+    title: "Laporan Produksi",
+    href: "/laporan/produksi",
+    group: "PRODUKSI",
+    forWhat: "Rekap hasil cutting, penjahit, dan kancing — termasuk setoran, selisih, dan keterangan setor.",
+    who: "Produksi / Owner",
+    steps: [
+      "Atur filter tanggal, tahap, produk, dan warna, lalu klik Terapkan.",
+      "Baca KPI: cutting, penjahit disetor, kancing disetor, dan total selisih.",
+      "Telusuri tabel: qty dipotong/diambil, disetor, selisih, dan keterangan.",
+      "Ekspor Excel/CSV atau cetak sebagai laporan periode.",
+    ],
+    check: "Total disetor dan selisih cocok dengan Hasil Produksi serta Selisih Produksi.",
+    pitfalls: ["Keterangan setor hanya terisi bila diisi saat menyetor di Hasil Produksi."],
+    related: [
+      { label: "Hasil Produksi", href: "/produksi/hasil" },
+      { label: "Selisih Produksi", href: "/produksi/selisih" },
     ],
   },
 
@@ -680,14 +702,38 @@ export const MODULES: ModuleGuide[] = [
     title: "Payroll",
     href: "/hr/payroll",
     group: "KARYAWAN",
-    forWhat: "Slip gaji bulanan: pokok, tunjangan, lembur, bonus, dan potongan.",
+    forWhat: "Slip gaji bulanan: pokok, tunjangan, lembur, bonus, upah borongan, dan potongan.",
     who: "HR / Owner",
     steps: [
       "Pilih bulan penggajian.",
       "Periksa slip tiap karyawan (total dihitung ulang di server).",
+      "Lengkapi Upah Borongan lewat menu Tarif & Upah Borongan bila belum ditarik.",
       "Proses pembayaran sesuai kebijakan internal.",
     ],
-    check: "Total gaji konsisten dengan data karyawan dan presensi.",
+    check: "Total gaji konsisten dengan data karyawan, presensi, dan upah produksi.",
+    related: [{ label: "Tarif & Upah Borongan", href: "/hr/upah" }],
+  },
+  {
+    id: "upah-borongan",
+    title: "Tarif & Upah Borongan",
+    href: "/hr/upah",
+    group: "KARYAWAN",
+    forWhat: "Tarif upah per pcs per produk + ukuran + tahap, lalu tarik otomatis ke payroll.",
+    who: "HR / Owner",
+    steps: [
+      "Tambah tarif: pilih produk, ukuran, tahap (Cutting/Penjahit/Kancing), dan tarif per pcs.",
+      "Cek pratinjau upah: qty produksi × tarif per karyawan pada bulan terpilih.",
+      "Lengkapi tarif bila ada baris bertanda “pcs tanpa tarif”.",
+      "Klik Tarik Upah ke Payroll — slip baru dibuat DRAFT, slip lama diperbarui.",
+    ],
+    check: "Komponen Upah Borongan di Payroll sama dengan total pratinjau periode itu.",
+    example:
+      "Cutting 1.000 pcs × Rp500 = Rp500.000 untuk SETIAP anggota tim cutting (tidak dibagi). Penjahit 1.000 pcs × Rp1.500 = Rp1.500.000.",
+    pitfalls: [
+      "Upah dihitung dari qty pengambilan/potongan per ukuran, bukan dari setoran.",
+      "Tarif yang nonaktif tidak dipakai dalam perhitungan.",
+    ],
+    related: [{ label: "Payroll", href: "/hr/payroll" }],
   },
 
   // ── OWNER / FINANCIAL ───────────────────────────────────────────────────
@@ -751,6 +797,23 @@ export const MODULES: ModuleGuide[] = [
     related: [{ label: "Keuntungan", href: "/owner/keuntungan" }],
   },
   {
+    id: "hpp-bulanan",
+    title: "HPP Bulanan",
+    href: "/owner/hpp/bulanan",
+    group: "FINANCIAL",
+    forWhat: "Snapshot HPP tiap bulan + komparasi HPP bulan ini vs bulan sebelumnya. SENSITIF.",
+    who: "Owner",
+    steps: [
+      "Pilih tahun & bulan yang ingin ditutup, lalu klik Tampilkan.",
+      "Klik Tutup HPP [bulan] untuk menyimpan snapshot seluruh produk aktif.",
+      "Baca komparasi: HPP bulan ini, bulan lalu, selisih nominal & %.",
+      "Telusuri Histori Snapshot HPP; filter periode atau cari produk.",
+    ],
+    check: "Nilai HPP tiap bulan tidak berubah walau komponen biaya diubah setelah penutupan.",
+    pitfalls: ["Snapshot hanya terbentuk setelah tombol Tutup HPP diklik."],
+    related: [{ label: "Riwayat HPP", href: "/owner/hpp/riwayat" }],
+  },
+  {
     id: "keuntungan",
     title: "Keuntungan",
     href: "/owner/keuntungan",
@@ -774,11 +837,15 @@ export const MODULES: ModuleGuide[] = [
     steps: [
       "Klik Catat transaksi → pilih tanggal, jenis (masuk/keluar), kategori, entitas, dan nominal.",
       "Isi keterangan (mis. tarik saldo Shopee) dan no. kwitansi bila ada.",
-      "Pantau kartu Masuk/Keluar/Saldo; filter tanggal & jenis bila perlu.",
-      "Salah catat? Klik Hapus pada baris terkait.",
+      "Pantau kartu Masuk/Keluar/Saldo; filter kategori, entitas, tanggal, & jenis bila perlu.",
+      "Salah catat? Klik Ubah atau Hapus. Baris bertanda Otomatis berasal dari transaksi lain dan tidak bisa diubah di sini.",
+      "Ekspor Excel/CSV atau cetak lewat tombol kanan atas.",
     ],
     check: "Saldo di Laporan Keuangan ikut berubah sesuai transaksi kas.",
-    pitfalls: ["Nominal selalu positif — arah ditentukan jenis masuk/keluar."],
+    pitfalls: [
+      "Nominal selalu positif — arah ditentukan jenis masuk/keluar.",
+      "Transaksi Otomatis (mis. pembelian bahan) diubah dari menu sumbernya.",
+    ],
     related: [{ label: "Laporan Keuangan", href: "/owner/laporan-keuangan" }],
   },
   {

@@ -43,6 +43,7 @@ const emptyForm = {
   supplierId: "",
   fabricId: "",
   colorId: "",
+  entityId: "",
   qty: 0,
   unitPrice: 0,
   note: "",
@@ -50,7 +51,7 @@ const emptyForm = {
 
 /**
  * Stok Masuk bahan (pembelian supplier) — Tahap 0 alur produksi.
- * Simpan = MaterialPurchase + FabricStock bertambah (otomatis).
+ * Simpan = MaterialPurchase + FabricStock bertambah + kas keluar otomatis.
  */
 export function StokMasukView({
   rows,
@@ -58,12 +59,14 @@ export function StokMasukView({
   fabrics,
   colors,
   stocks,
+  entities,
 }: {
   rows: PurchaseRow[];
   suppliers: Option[];
   fabrics: FabricOption[];
   colors: Option[];
   stocks: StockOption[];
+  entities: Option[];
 }) {
   const [q, setQ] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
@@ -212,7 +215,7 @@ export function StokMasukView({
           <Button
             onClick={() => {
               setFieldErrors({});
-              setForm({ ...emptyForm, date: todayISO() });
+              setForm({ ...emptyForm, date: todayISO(), entityId: entities[0]?.id ?? "" });
             }}
           >
             <Plus className="size-4" /> Catat Stok Masuk
@@ -243,7 +246,8 @@ export function StokMasukView({
                 pending ||
                 !form?.supplierId ||
                 !form?.fabricId ||
-                !form?.colorId
+                !form?.colorId ||
+                !form?.entityId
               }
             >
               {pending ? "Menyimpan…" : "Simpan"}
@@ -286,6 +290,25 @@ export function StokMasukView({
                     value: s.id,
                     label: s.name,
                   }))}
+                />
+              </FormField>
+              <FormField
+                label="Entitas Kas"
+                required
+                error={fieldErrors.entityId?.[0]}
+                hint={
+                  entities.length === 0
+                    ? "Belum ada entitas — atur di menu Pengaturan / seed entitas."
+                    : "Sumber kas yang keluar untuk pembelian ini."
+                }
+                className="sm:col-span-2"
+              >
+                <Select
+                  value={form.entityId}
+                  onChange={(e) => setForm({ ...form, entityId: e.target.value })}
+                  placeholder={entities.length === 0 ? "Belum ada entitas" : "Pilih entitas"}
+                  disabled={entities.length === 0}
+                  options={entities.map((en) => ({ value: en.id, label: en.name }))}
                 />
               </FormField>
             </div>

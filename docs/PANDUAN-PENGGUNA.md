@@ -2,7 +2,7 @@
 
 **Sistem Manajemen Konveksi & Penjualan**
 
-Versi Dokumen: Oktober 2026 · Berlaku untuk seluruh modul yang aktif
+Versi Dokumen: Desember 2026 · Berlaku untuk seluruh modul yang aktif
 
 ---
 
@@ -169,9 +169,10 @@ Riwayat seluruh pergerakan stok dengan 6 tipe:
 
 - **Produksi (`/produksi`)** — **kartu Alur Penginputan (langkah 1–6, bisa diklik)** tepat di atas: Master Data → Stok Masuk Bahan → Pengeluaran Bahan → Catat Cutting → Ambil + Setor → Pantau. Ikuti urutan itu bingung mulai dari mana. Dashboard posisi barang: KPI bulan ini (cutting, di tangan penjahit, disetor, gudang barang jadi), peta **Posisi Barang (Tracking)** gudang bahan → cutting → penjahit → barang jadi, tabel *Masih Di Tangan Penjahit* ("Budi masih memegang 300 pcs"), *Stok Bahan Terendah*, grafik produksi 6 bulan, dan jalan cepat ke empat menu di bawah. Semua angka dihitung dari transaksi, bukan input langsung.
 - **Pengeluaran Bahan (`/produksi/pengeluaran-bahan`)** — catat bahan yang dikeluarkan per batch (menyimpan stok bahan dan menjadi mutasi PRODUCTION_OUT).
-- **Hasil Produksi (`/produksi/hasil`)** — pusat input alur produksi dengan **3 aktor terpisah: Cutting, Penjahit, Kancing**: tombol **Catat Cutting** (potongan per ukuran, belum menambah stok), **Catat Pengambilan** dengan pilihan tahap **Penjahit** (barang di tangan penjahit, stok naik saat disetor) atau **Kancing** (stok keluar gudang `PRODUCTION_OUT` saat diambil, masuk lagi saat disetor), dan tombol **Setor** per baris (selisih otomatis, stok naik lewat `PRODUCTION_IN`). Dashboard & laporan selisih menampilkan kedua tahap terpisah.
-- **Stok Masuk Bahan (`/produksi/stok-masuk-bahan`)** — catat pembelian bahan dari supplier (tanggal, supplier, bahan, warna, jumlah, harga satuan, total) → stok bahan bertambah otomatis. Supplier dikelola di menu Master → Supplier; bila belum ada, tombol simpan menampilkan petunjuk untuk menambahkannya lebih dulu.
+- **Hasil Produksi (`/produksi/hasil`)** — pusat input alur produksi dengan **3 aktor terpisah: Cutting, Penjahit, Kancing**: tombol **Catat Cutting** (potongan per ukuran, belum menambah stok), **Catat Pengambilan** dengan pilihan tahap **Penjahit** (barang di tangan penjahit, stok naik saat disetor) atau **Kancing** (stok keluar gudang `PRODUCTION_OUT` saat diambil, masuk lagi saat disetor), dan tombol **Setor** per baris (selisih otomatis, stok naik lewat `PRODUCTION_IN`). Saat menyetor, isi **Keterangan setor** (opsional) — mis. “3 reject, 1 rusak”; keterangan ini tampil di daftar hasil dan laporan produksi. Cutting memakai kolom **Catatan** pada form cutting. Dashboard & laporan selisih menampilkan kedua tahap terpisah.
+- **Stok Masuk Bahan (`/produksi/stok-masuk-bahan`)** — catat pembelian bahan dari supplier (tanggal, supplier, **entitas kas**, bahan, warna, jumlah, harga satuan, total) → stok bahan bertambah otomatis **dan kas keluar tercatat otomatis** di menu Kas (kategori Material, sumber Otomatis). Supplier dikelola di menu Master → Supplier; bila belum ada, tombol simpan menampilkan petunjuk untuk menambahkannya lebih dulu. Pembelian saat ini **tunai** (belum ada tempo/hutang supplier).
 - **Selisih Produksi (`/produksi/selisih`)** — laporan per penjahit: diberikan vs disetor vs selisih, diurutkan selisih terbesar, plus rincian tiap transaksi dan ringkasan total. Dapat diunduh CSV / dicetak.
+- **Laporan Produksi (`/laporan/produksi`)** — rekap hasil produksi cutting, penjahit, dan kancing dalam satu tabel: tanggal, tahap, aktor, produk, warna, qty dipotong/diambil, disetor, selisih, dan keterangan. Filter tanggal, tahap, produk, dan warna; ringkasan KPI di atas; ekspor Excel/CSV/cetak.
 
 ### 5.5 Penjualan Barang Jadi (`/penjualan/transaksi`)
 
@@ -204,13 +205,16 @@ Transaksi penjualan **langsung** (bukan alur order marketplace — Order & Resi 
 - **Karyawan (`/master/karyawan`)** — data karyawan + tim.
 - **Live Seller (`/hr/live-seller`)** — penjualan per seller (live/online) untuk evaluasi kinerja.
 - **Target & Bonus (`/hr/target`)** — target penjualan periodik beserta capaiannya.
-- **Payroll (`/hr/payroll`)** — rekap gaji + bonus karyawan (hanya role dengan akses payroll).
+- **Payroll (`/hr/payroll`)** — rekap gaji + bonus karyawan (hanya role dengan akses payroll). Komponen: gaji pokok, transport, lembur, bonus, **upah borongan**, dan potongan. Total dihitung ulang di server.
+- **Tarif & Upah Borongan (`/hr/upah`)** — atur **tarif per pcs** untuk kombinasi **produk + ukuran + tahap** (Cutting / Penjahit / Kancing). Halaman ini menampilkan pratinjau upah bulan terpilih per karyawan: qty × tarif. Klik **Tarik Upah ke Payroll** untuk mengisi otomatis komponen *Upah Borongan* pada slip gaji bulan itu (slip baru dibuat DRAFT bila belum ada; slip lama diperbarui). Upah cutting dihitung **qty potongan × tarif penuh untuk setiap anggota tim** (tidak dibagi). Karyawan dengan pcs “tanpa tarif” ditandai agar tarifnya dilengkapi. Tarif bisa diedit/dinonaktifkan kapan saja.
 
 ### 5.8 Owner / Financial
 
 > Hanya tampil untuk user dengan permission finansial (**Owner**). Angka bersifat rahasia perusahaan.
 
 - **HPP (`/owner/hpp`)** — harga pokok penjualan per produk.
+- **HPP Bulanan (`/owner/hpp/bulanan`)** — **Tutup HPP** tiap bulan untuk menyimpan snapshot permanen per produk, lalu bandingkan HPP bulan ini vs bulan sebelumnya (selisih nominal & %). Snapshot tidak berubah walau tarif/harga diubah kemudian; snapshot bulan yang sudah ada bisa ditutup ulang (upsert) dan riwayatnya tetap tersimpan per periode.
+- **Kas (`/owner/kas`)** — catat pemasukan & pengeluaran manual, filter kategori/entitas/tanggal, ubah, hapus, serta ekspor Excel/CSV/cetak. Transaksi otomatis (mis. pembelian bahan) diberi badge **Otomatis** dan tidak bisa diubah/hapus di kas — ubah dari transaksi sumbernya.
 - **Keuntungan (`/owner/keuntungan`)** — pendapatan, HPP, laba kotor per periode.
 - **Margin (`/owner/margin`)** — margin per channel/marketplace.
 - **Laporan Keuangan (`/owner/laporan-keuangan`)** — KPI utama (Pendapatan, HPP, Laba Kotor, Margin %, Kas Masuk/Keluar, Saldo) + komposisi omzet per marketplace + arus kas. Bisa diekspor (lihat §7).
@@ -254,7 +258,7 @@ Baris yang gagal (produk tidak ditemukan, resi duplikat, format salah) **tidak m
 
 ## 7. Ekspor & Cetak Laporan
 
-Tiga tombol ekspor tersedia di halaman **Laporan** dan **Laporan Keuangan** (kanan atas):
+Tiga tombol ekspor tersedia di halaman **Laporan**, **Laporan Produksi**, **Laporan Keuangan**, dan **Kas** (kanan atas):
 
 | Tombol | Hasil |
 |---|---|
@@ -275,10 +279,10 @@ Impor/ekspor juga mengikuti hak akses: impor butuh hak buat order; laporan keuan
 | **Owner** | Semua, termasuk HPP, Keuntungan, Margin, Laporan Keuangan |
 | **Administrator** | Semua modul operasional, master, produksi, laporan, pengaturan (tanpa angka finansial owner) |
 | **Live Sales** | Order, Resi, Pengiriman, Retur, Penjualan, Live Seller |
-| **Produksi** | Modul produksi, stok, bahan baku |
+| **Produksi** | Modul produksi, stok, bahan baku, Laporan Produksi |
 | **Penjahit** | Tugas jahit / hasil produksi |
 | **Kancing** | Tugas kancing / hasil produksi |
-| **HR** | Karyawan, Target & Bonus, Payroll |
+| **HR** | Karyawan, Target & Bonus, Payroll, Tarif & Upah Borongan |
 
 Menu yang tidak berhak tidak tampil; mengakses URL pun ditolak (403). Detail perubahan hak akses dilakukan di **Pengaturan → Role & Permission**.
 
@@ -304,6 +308,15 @@ Login ulang — hak akses disimpan saat login.
 **Halaman terlihat aneh/kosong setelah lama terbuka?**
 Muat ulang halaman (F5 / tombol refresh).
 
+**Upah borongan di payroll masih 0?**
+Pastikan: (1) tarif untuk **produk + ukuran + tahap** sudah diisi di menu **Karyawan → Tarif & Upah Borongan**; (2) ada transaksi produksi pada bulan tersebut; (3) di halaman yang sama pilih periode lalu klik **Tarik Upah ke Payroll**. Baris dengan pcs “tanpa tarif” berarti tarifnya belum lengkap.
+
+**Pembelian bahan tidak muncul sebagai kas keluar?**
+Isi kolom **Entitas Kas** saat mencatat pembelian. Pembelian tunai otomatis membuat transaksi kas keluar bertanda **Otomatis**.
+
+**HPP bulan ini kosong di halaman HPP Bulanan?**
+Snapshot dibuat saat Anda klik **Tutup HPP [bulan]**. Setelah ditutup, angka bulan itu tersimpan permanen dan bisa dibandingkan dengan bulan sebelumnya.
+
 **Lupa password?**
 Hubungi Admin — reset/ganti password lewat Pengaturan → User.
 
@@ -312,4 +325,4 @@ Sebagian data terlindungi (tidak bisa dihapus bila sudah dipakai). Jejak semua a
 
 ---
 
-*Panduan ini mengikuti kondisi aplikasi per Oktober 2026. Bila ada perubahan modul, dokumen akan diperbarui.*
+*Panduan ini mengikuti kondisi aplikasi per Desember 2026. Bila ada perubahan modul, dokumen akan diperbarui.*

@@ -65,6 +65,68 @@ export async function createCashTx(
 }
 
 /** Hapus transaksi kas (koreksi salah catat) — tetap tercatat di audit log. */
+/** Ubah transaksi kas manual. Entri otomatis (mis. pembelian) tidak bisa diedit. */
+export async function updateCashTx(
+  input: z.infer<typeof cashSchema> & { id: string },
+): Promise<ActionResponse<{ id: string }>> {
+  try {
+    const user = await requirePermission(P.FINANCIAL_REPORT_VIEW);
+    const { id } = input;
+    if (!id) return fail("VALIDATION", "Transaksi tidak ditemukan.");
+    const data = cashSchema.parse(input);
+
+    const existing = await prisma.cashTransaction.findUnique({ where: { id } });
+    if (!existing) return fail("NOT_FOUND", "Transaksi kas tidak ditemukan.");
+    if (existing.source === "AUTO") {
+      return fail(
+        "IN_USE",
+        "Transaksi otomatis dari pembelian bahan tidak bisa diedit. Koreksi lewat pembelian.",
+      );
+    }
+
+    await prisma.cashTransaction.update({
+      where: { id },
+      data: {
+        entityId: data.entityId,
+        date: new Date(data.date),
+        description: data.description,
+        receiptNo: data.receiptNo || null,
+        type: data.type,
+        category: data.category,
+        amount: data.amount,
+      },
+    });
+
+    await logAudit({
+      userId: user.id,
+      action: "UPDATE",
+      module: "finance",
+      recordId: id,
+      before: {
+        type: existing.type,
+        category: existing.category,
+        amount: existing.amount,
+        description: existing.description,
+      },
+      after: data,
+    });
+
+    revalidatePath("/owner/kas");
+    revalidatePath("/owner/laporan-keuangan");
+    return ok({ id }, "Transaksi kas diperbarui.");
+  } catch (err) {
+    console.error("[cash:update]", err);
+    if (err instanceof z.ZodError) {
+      return fail(
+        "VALIDATION",
+        "Data tidak valid.",
+        err.flatten().fieldErrors as Record<string, string[]>,
+      );
+    }
+    return fail("GENERIC", "Terjadi kesalahan. Silakan coba lagi.");
+  }
+}
+
 export async function deleteCashTx(id: string): Promise<ActionResponse<{ id: string }>> {
   try {
     const user = await requirePermission(P.FINANCIAL_REPORT_VIEW);

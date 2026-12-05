@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { CSV_HEADERS } from "@/features/order/csv";
 import type { LaporanDailyRow } from "@/features/analytics/laporan";
 import type { RecapRow } from "@/features/seller-bonus/queries";
+import type { ProduksiReportRow, ProduksiReportSummary } from "@/features/produksi/report";
 
 
 /** Builder file .xlsx (server-only) — dipakai route /api/export/* */
@@ -204,5 +205,67 @@ export async function sellerBonusXlsx(
   info.addRow({ label: "Periode", value: periodName });
   info.addRow({ label: "Rumus", value: "Bonus = (Omzet LIVE + Omzet VIDEO) x persen / 100" });
   info.addRow({ label: "Status", value: "Snapshot disahkan tidak berubah otomatis" });
+  return toBuffer(wb);
+}
+
+const PRODUCTION_STAGE_LABEL: Record<string, string> = {
+  CUTTING: "Cutting",
+  SEWIST: "Penjahit",
+  BUTTONING: "Kancing",
+};
+
+/** Laporan hasil produksi (cutting/penjahit/kancing + setoran). */
+export async function laporanProduksiXlsx(
+  rows: ProduksiReportRow[],
+  summary: ProduksiReportSummary,
+  period: string,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "KonveksiApp";
+  const ws = wb.addWorksheet("Hasil Produksi");
+  ws.columns = [
+    { header: "Tanggal", key: "date", width: 13 },
+    { header: "Tahap", key: "stage", width: 12 },
+    { header: "Aktor", key: "actor", width: 22 },
+    { header: "Kode", key: "code", width: 12 },
+    { header: "Produk", key: "product", width: 26 },
+    { header: "Warna", key: "color", width: 15 },
+    { header: "Dipotong/Diambil", key: "qty", width: 17 },
+    { header: "Disetor", key: "setor", width: 12 },
+    { header: "Selisih", key: "delta", width: 10 },
+    { header: "Keterangan", key: "note", width: 30 },
+  ];
+  styleHeader(ws.getRow(1));
+  for (const r of rows) {
+    ws.addRow({
+      date: r.date.slice(0, 10),
+      stage: PRODUCTION_STAGE_LABEL[r.stage] ?? r.stage,
+      actor: r.actor,
+      code: r.productCode,
+      product: r.productName,
+      color: r.colorName,
+      qty: r.qty,
+      setor: r.setor ?? "",
+      delta: r.delta ?? "",
+      note: r.keterangan ?? "",
+    });
+  }
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+
+  const info = wb.addWorksheet("Ringkasan");
+  info.columns = [
+    { header: "Ringkasan", key: "label", width: 26 },
+    { header: "Nilai", key: "value", width: 20 },
+  ];
+  styleHeader(info.getRow(1));
+  info.addRow({ label: "Periode", value: period });
+  info.addRow({ label: "Total cutting (pcs)", value: summary.cuttingPcs });
+  info.addRow({ label: "Penjahit diambil (pcs)", value: summary.sewistGiven });
+  info.addRow({ label: "Penjahit disetor (pcs)", value: summary.sewistSetor });
+  info.addRow({ label: "Penjahit selisih (pcs)", value: summary.sewistSelisih });
+  info.addRow({ label: "Kancing diambil (pcs)", value: summary.buttoningGiven });
+  info.addRow({ label: "Kancing disetor (pcs)", value: summary.buttoningSetor });
+  info.addRow({ label: "Kancing selisih (pcs)", value: summary.buttoningSelisih });
+  info.addRow({ label: "Total disetor (pcs)", value: summary.totalSetor });
   return toBuffer(wb);
 }

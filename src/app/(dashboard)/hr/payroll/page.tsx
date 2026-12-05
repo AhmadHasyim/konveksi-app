@@ -32,6 +32,7 @@ export default async function PayrollPage() {
     transport: p.transport,
     overtime: p.overtime,
     bonus: p.bonus,
+    pieceRate: p.pieceRate,
     deduction: p.deduction,
     total: p.total,
     status: p.status,

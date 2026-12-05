@@ -1,6 +1,140 @@
 import { prisma } from "@/lib/db/prisma";
 import { breakdownFrom, type HppBreakdown } from "./hpp-shared";
 
+export interface HppSnapshotRow {
+  id: string;
+  productId: string;
+  productCode: string;
+  productName: string;
+  periodYear: number;
+  periodMonth: number;
+  materialCost: number;
+  laborCost: number;
+  overheadCost: number;
+  otherCost: number;
+  totalHpp: number;
+  basePrice: number;
+  note: string | null;
+  closedBy: string | null;
+  closedAt: string;
+}
+
+/** Snapshot HPP bulanan yang sudah ditutup (terbaru dulu). */
+export async function getHppSnapshots(limit = 600): Promise<HppSnapshotRow[]> {
+  const rows = await prisma.hppSnapshot.findMany({
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }, { product: { name: "asc" } }],
+    take: limit,
+    include: { product: { select: { code: true, name: true } } },
+  });
+
+  const userIds = [...new Set(rows.map((r) => r.closedBy).filter((v): v is string => Boolean(v)))];
+  const users = userIds.length
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true } })
+    : [];
+  const userMap = new Map(users.map((u) => [u.id, u.username]));
+
+  return rows.map((r) => ({
+    id: r.id,
+    productId: r.productId,
+    productCode: r.product.code,
+    productName: r.product.name,
+    periodYear: r.periodYear,
+    periodMonth: r.periodMonth,
+    materialCost: r.materialCost,
+    laborCost: r.laborCost,
+    overheadCost: r.overheadCost,
+    otherCost: r.otherCost,
+    totalHpp: r.totalHpp,
+    basePrice: r.basePrice,
+    note: r.note,
+    closedBy: r.closedBy ? (userMap.get(r.closedBy) ?? "—") : null,
+    closedAt: r.closedAt.toISOString(),
+  }));
+}
+
+export interface HppComparisonRow {
+  productId: string;
+  productCode: string;
+  productName: string;
+  currentHpp: number | null;
+  previousHpp: number | null;
+  change: number | null;
+  changePct: number | null;
+  basePrice: number | null;
+}
+
+export interface HppComparison {
+  year: number;
+  month: number;
+  periodLabel: string;
+  previousLabel: string;
+  rows: HppComparisonRow[];
+  totals: { current: number; previous: number; change: number };
+}
+
+function prevPeriod(year: number, month: number) {
+  return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+}
+
+/** Komparasi snapshot HPP periode terpilih vs bulan sebelumnya, per produk. */
+export async function getHppPeriodComparison(year: number, month: number): Promise<HppComparison> {
+  const prev = prevPeriod(year, month);
+  const [current, previous] = await Promise.all([
+    prisma.hppSnapshot.findMany({
+      where: { periodYear: year, periodMonth: month },
+      include: { product: { select: { code: true, name: true } } },
+    }),
+    prisma.hppSnapshot.findMany({
+      where: { periodYear: prev.year, periodMonth: prev.month },
+      include: { product: { select: { code: true, name: true } } },
+    }),
+  ]);
+
+  const currentMap = new Map(current.map((r) => [r.productId, r]));
+  const previousMap = new Map(previous.map((r) => [r.productId, r]));
+  const ids = new Set<string>([...currentMap.keys(), ...previousMap.keys()]);
+
+  const rows: HppComparisonRow[] = [...ids].map((id) => {
+    const cur = currentMap.get(id);
+    const old = previousMap.get(id);
+    const source = cur ?? old;
+    const currentHpp = cur?.totalHpp ?? null;
+    const previousHpp = old?.totalHpp ?? null;
+    const change = currentHpp !== null && previousHpp !== null ? currentHpp - previousHpp : null;
+    return {
+      productId: id,
+      productCode: source?.product.code ?? "",
+      productName: source?.product.name ?? "Produk dihapus",
+      currentHpp,
+      previousHpp,
+      change,
+      changePct: change !== null && previousHpp ? Math.round((change / previousHpp) * 1000) / 10 : null,
+      basePrice: source?.basePrice ?? null,
+    };
+  });
+  rows.sort((a, b) => a.productName.localeCompare(b.productName, "id"));
+
+  const monthNames = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+  ];
+
+  return {
+    year,
+    month,
+    periodLabel: `${monthNames[month - 1] ?? month} ${year}`,
+    previousLabel: `${monthNames[prev.month - 1] ?? prev.month} ${prev.year}`,
+    rows,
+    totals: {
+      current: current.reduce((s, r) => s + r.totalHpp, 0),
+      previous: previous.reduce((s, r) => s + r.totalHpp, 0),
+      change:
+        current.reduce((s, r) => s + r.totalHpp, 0) -
+        previous.reduce((s, r) => s + r.totalHpp, 0),
+    },
+  };
+}
+
 export interface HppProductRow extends HppBreakdown {
   id: string;
   code: string;

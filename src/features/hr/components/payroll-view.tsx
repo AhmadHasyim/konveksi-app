@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Pencil, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Pencil, Plus, Scissors } from "lucide-react";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -27,6 +28,7 @@ export interface PayrollRow {
   transport: number;
   overtime: number;
   bonus: number;
+  pieceRate: number;
   deduction: number;
   total: number;
   status: string;
@@ -60,6 +62,7 @@ const emptyForm = {
   transport: 0,
   overtime: 0,
   bonus: 0,
+  pieceRate: 0,
   deduction: 0,
   status: "DRAFT" as "DRAFT" | "PAID",
   note: "",
@@ -110,7 +113,7 @@ export function PayrollView({ rows, employees }: { rows: PayrollRow[]; employees
   }
 
   const formTotal = form
-    ? form.basePay + form.transport + form.overtime + form.bonus - form.deduction
+    ? form.basePay + form.transport + form.overtime + form.bonus + form.pieceRate - form.deduction
     : 0;
 
   const columns: DataTableColumn<PayrollRow>[] = [
@@ -133,6 +136,17 @@ export function PayrollView({ rows, employees }: { rows: PayrollRow[]; employees
     { key: "transport", header: "Transport", className: "text-right tabular-nums", render: (r) => formatCurrency(r.transport) },
     { key: "overtime", header: "Lembur", className: "text-right tabular-nums", render: (r) => formatCurrency(r.overtime) },
     { key: "bonus", header: "Bonus", className: "text-right tabular-nums", render: (r) => formatCurrency(r.bonus) },
+    {
+      key: "pieceRate",
+      header: "Upah Borongan",
+      className: "text-right tabular-nums",
+      render: (r) =>
+        r.pieceRate > 0 ? (
+          <span className="font-medium text-teal-700">{formatCurrency(r.pieceRate)}</span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        ),
+    },
     {
       key: "deduction",
       header: "Potongan",
@@ -178,6 +192,7 @@ export function PayrollView({ rows, employees }: { rows: PayrollRow[]; employees
                 transport: r.transport,
                 overtime: r.overtime,
                 bonus: r.bonus,
+                pieceRate: r.pieceRate,
                 deduction: r.deduction,
                 status: r.status === "PAID" ? "PAID" : "DRAFT",
                 note: r.note ?? "",
@@ -230,9 +245,14 @@ export function PayrollView({ rows, employees }: { rows: PayrollRow[]; employees
           </div>
         }
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="size-4" /> Tambah Slip
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/hr/upah" className={buttonStyles("outline", "sm")}>
+              <Scissors aria-hidden /> Tarif & Upah Borongan
+            </Link>
+            <Button onClick={openCreate}>
+              <Plus className="size-4" /> Tambah Slip
+            </Button>
+          </div>
         }
         footer={
           <p className="text-xs text-slate-500">
@@ -316,6 +336,9 @@ export function PayrollView({ rows, employees }: { rows: PayrollRow[]; employees
               </FormField>
               <FormField label="Bonus" error={fieldErrors.bonus?.[0]}>
                 <CurrencyInput value={form.bonus} onChange={(bonus) => setForm({ ...form, bonus })} />
+              </FormField>
+              <FormField label="Upah Borongan" error={fieldErrors.pieceRate?.[0]} hint="Otomatis dari tarif upah / produksi">
+                <CurrencyInput value={form.pieceRate} onChange={(pieceRate) => setForm({ ...form, pieceRate })} />
               </FormField>
               <FormField label="Potongan" error={fieldErrors.deduction?.[0]} hint="Ijin / alfa / lainnya">
                 <CurrencyInput value={form.deduction} onChange={(deduction) => setForm({ ...form, deduction })} />

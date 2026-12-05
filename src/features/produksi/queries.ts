@@ -33,16 +33,17 @@ export interface PurchaseRow {
 }
 
 export async function getPurchases() {
-  const [purchases, suppliers, fabrics, stocks, colors] = await Promise.all([
+  const [purchases, suppliers, fabrics, stocks, colors, entities] = await Promise.all([
     prisma.materialPurchase.findMany({
       orderBy: { date: "desc" },
       take: 300,
-      include: { supplier: true, fabric: true, color: true },
+      include: { supplier: true, fabric: true, color: true, entity: true },
     }),
     prisma.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     prisma.fabric.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     prisma.fabricStock.findMany({ include: { fabric: true, color: true } }),
     prisma.color.findMany({ orderBy: { name: "asc" } }),
+    prisma.entity.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
   ]);
 
   const rows: PurchaseRow[] = purchases.map((p) => ({
@@ -70,6 +71,7 @@ export async function getPurchases() {
       qty: Number(s.qty),
     })),
     colors: colors.map((c) => ({ id: c.id, name: c.name })),
+    entities: entities.map((e) => ({ id: e.id, name: e.name })),
   };
 }
 
